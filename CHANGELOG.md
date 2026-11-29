@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.0] - 2026-11-29
+
+### Added
+- redesign chat composer, unified command palette, and context usage donut (#34)
+
+
 ## [0.11.1] - 2026-11-14
 
 ### Changed
