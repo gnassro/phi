@@ -677,18 +677,26 @@ const FOCUS_BLOCKERS = [
 
 /**
  * Focus the message input. Called when the Phi view becomes visible.
- * Skips when a panel/overlay is open or the input already has focus.
+ * Skips when a panel/overlay is open, text is selected, or the input already has focus.
  */
 function focusChatInput() {
   if (document.activeElement === chatInput.element) return;
   if (document.querySelector(FOCUS_BLOCKERS)) return;
+  if (window.getSelection()?.toString()) return;
   chatInput.focus();
 }
 
 // The extension host tells us when the view becomes visible (tab switch, phi.openChat)
 VscodeIPC.on('focus_input', focusChatInput);
-// Fallbacks for browser focus (code-server runs the webview in an iframe)
-window.addEventListener('focus', focusChatInput);
+// Fallbacks for browser focus (code-server runs the webview in an iframe).
+// Defer one tick so a pointer click inside the messages area or a button can claim focus/selection first.
+window.addEventListener('focus', () => {
+  requestAnimationFrame(() => {
+    const active = document.activeElement;
+    if (active && active !== document.body && active !== document.documentElement) return;
+    focusChatInput();
+  });
+});
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) focusChatInput();
 });
@@ -703,6 +711,7 @@ document.addEventListener('keydown', (e) => {
     if (treePanel.isOpen()) { treePanel.close(); return; }
     if (commandPalette.isOpen()) { commandPalette.close(); return; }
     if (modelPicker.isOpen()) { modelPicker.close(); return; }
+    if (thinkingLevelPicker.isOpen()) { thinkingLevelPicker.close(); return; }
     if (state.isStreaming) {
       currentAgentOutcome = 'aborted';
       VscodeIPC.send({ type: 'abort' });

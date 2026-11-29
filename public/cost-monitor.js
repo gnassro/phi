@@ -44,8 +44,13 @@ export class CostMonitor {
     });
 
     // The percentage only squeezes the selectors when it has nowhere else to sit
-    this.tokenUsageEl.addEventListener('mouseenter', () => this._fitPercentLabel());
-    this.tokenUsageEl.addEventListener('mouseleave', () => this._footer()?.classList.remove('ctx-pct-tight'));
+    this.tokenUsageEl.addEventListener('mouseenter', () => {
+      this._footer()?.classList.add('ctx-pct-hover');
+      this._fitPercentLabel();
+    });
+    this.tokenUsageEl.addEventListener('mouseleave', () => {
+      this._footer()?.classList.remove('ctx-pct-hover', 'ctx-pct-tight');
+    });
   }
 
   _footer() {

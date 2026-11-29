@@ -255,35 +255,35 @@ This file tracks all tasks for the Phi project.
 - [x] Arrow navigation and Enter to autocomplete skill names
 
 ### UI Polish ✅
-- [x] Chat composer follows native VS Code Chat layout: full-width message box
+- [x] Chat composer follows native VS Code Chat layout: unified bordered card with message input on top and action toolbar (command / attach / send) inside the bottom row
 - [x] Composer spacing symmetric: uniform `8px` input-area padding, no phantom gap under the input text
-- [x] Composer placeholder is `What should we build?` (no keyboard hints — standard editor behaviour)
+- [x] Composer placeholder is `Ask Phi anything…` (no keyboard hints — standard editor behaviour)
 - [x] Placeholder returns when the composer is emptied: stray `<br>` is normalized so the caret is at the start (`.is-empty` state, not CSS `:empty`)
-- [x] Context usage shown as a donut icon; percentage appears on hover
+- [x] Context usage shown as a donut icon; percentage appears on hover (fading session cost pill cleanly without overlap)
 - [x] Context visualizer popup clamped to the sidebar width (colours unchanged)
 - [x] Opening the context visualizer closes the model/thinking menus (no overlap)
-- [x] Tooltips: 0.5s hover delay before showing (instant hide), composer buttons included, edge tooltips stay inside the sidebar
+- [x] Tooltips: 0.5s hover delay before showing (instant hide), composer buttons, session cost, and skills close button included; edge tooltips stay inside the sidebar
 - [x] Tooltip placement lives in its own module (`public/tooltip-utils.js`, `initializeTooltipPlacement()`, like `dropdown-utils.js`)
 - [x] Context percentage is joined to the donut, centred on the row, and shown on hover only
 - [x] On ctx hover the thinking label only collapses when the percentage would cover it (`.ctx-pct-tight`, measured in `cost-monitor.js`)
 - [x] Model picker + thinking level moved from the header into the composer footer
-- [x] Model + thinking joined into one compact segmented control (no border between them)
-- [x] Command / attach / send buttons moved to the toolbar below the input
+- [x] Model + thinking joined into one compact segmented control (no border between them); `Login` label stays visible in narrow sidebars
+- [x] Command / attach / send buttons live inside the composer card toolbar below the input
 - [x] Composer dropdown menus open upwards and are clamped to the sidebar width
-- [x] Header icon buttons wrap onto a new line when the sidebar is too narrow
-- [x] Model/thinking selectors live in the input footer, left-aligned (context usage stays right)
+- [x] Header icon buttons right-aligned and wrap onto a new line when the sidebar is too narrow
+- [x] Model/thinking selectors live in the input footer, left-aligned (session cost + context usage grouped on the right)
 - [x] Model selector is as wide as the model name, ellipsizes when the row is full and never stretches (context % never wraps)
 - [x] Selector buttons follow their parent width (`width: 100%`), so a narrow sidebar can no longer push them over each other or outside the viewport
 - [x] Dead CSS removed from the footer (default `flex-shrink`/`margin-left` declarations)
 - [x] Settings thinking picker matches the composer visual (borderless, compact, same colors)
 - [x] Thinking picker uses the model picker colors (badge background removed)
 - [x] Selector menus open upwards aligned with their own trigger (`dropdown-utils.js` clamps them to the viewport)
-- [x] Header icon buttons aligned to the left
 - [x] Command palette uses the shared settings/skills shell, aligned above the message box
 - [x] Soft divider under the model search field (low-contrast `color-mix`)
 - [x] Dropdown menus use `--vscode-menu-*` colors with a softened (55%) low-contrast border
 - [x] Fix: composer buttons defaulted to `type="submit"` and sent the draft when opening a selector
-- [x] Message input auto-focuses when the Phi view becomes visible (`focus_input` IPC + window focus fallback)
+- [x] Fix: pressing `Escape` to close `/` autocomplete or the thinking picker during streaming no longer aborts the active turn
+- [x] Message input auto-focuses when the Phi view becomes visible (`focus_input` IPC + guarded window focus fallback that respects active selections/focus)
 - [x] Header buttons: CSS tooltips via `data-tooltip` + `.has-tooltip::after` (native `title` unreliable in webviews)
 - [x] Accounts button: person-in-circle SVG icon (replaces key icon)
 - [x] Webview asset cache-busting: `?v=${Date.now()}` on script and style URIs in `panel-manager.ts`

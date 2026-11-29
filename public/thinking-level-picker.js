@@ -46,6 +46,10 @@ export class ThinkingLevelPicker {
     if (!this.menu.classList.contains('hidden')) this._open();
   }
 
+  isOpen() {
+    return !this.menu.classList.contains('hidden');
+  }
+
   close() {
     this.menu.classList.add('hidden');
     this.root.classList.remove('open');

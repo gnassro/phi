@@ -252,52 +252,54 @@ function buildWebviewHtml(
       <form id="chat-form">
         <div class="input-bubble">
           <div id="message-input" contenteditable="true"
-            aria-placeholder="What should we build?">
-          </div>
-        </div>
-
-        <div class="input-toolbar">
-          <div class="input-left-actions">
-            <button type="button" class="input-icon-btn has-tooltip has-tooltip-top" id="command-btn"
-              aria-label="Commands" data-tooltip="Commands" tabindex="-1">
-              ${icons.command()}
-            </button>
-            <button type="button" class="input-icon-btn has-tooltip has-tooltip-top" id="attach-btn"
-              aria-label="Attach file" data-tooltip="Attach file" tabindex="-1">
-              ${icons.paperclip()}
-            </button>
-            <input type="file" id="file-input" multiple style="display:none">
+            aria-placeholder="Ask Phi anything…">
           </div>
 
-          <div class="input-right-actions">
-            <button type="submit" id="send-btn" class="has-tooltip has-tooltip-top"
-              aria-label="Send message" data-tooltip="Send message" tabindex="-1">
-              ${icons.send()}
-            </button>
-            <button type="button" id="abort-btn" class="hidden has-tooltip has-tooltip-top"
-              aria-label="Abort (Esc)" data-tooltip="Abort (Esc)" tabindex="-1">
-              ${icons.abort()}
-            </button>
+          <div class="input-toolbar">
+            <div class="input-left-actions">
+              <button type="button" class="input-icon-btn has-tooltip has-tooltip-top" id="command-btn"
+                aria-label="Commands" data-tooltip="Commands" tabindex="-1">
+                ${icons.command()}
+              </button>
+              <button type="button" class="input-icon-btn has-tooltip has-tooltip-top" id="attach-btn"
+                aria-label="Attach file" data-tooltip="Attach file" tabindex="-1">
+                ${icons.paperclip()}
+              </button>
+              <input type="file" id="file-input" multiple style="display:none">
+            </div>
+
+            <div class="input-right-actions">
+              <button type="submit" id="send-btn" class="has-tooltip has-tooltip-top"
+                aria-label="Send message" data-tooltip="Send message" tabindex="-1">
+                ${icons.send()}
+              </button>
+              <button type="button" id="abort-btn" class="hidden has-tooltip has-tooltip-top"
+                aria-label="Abort (Esc)" data-tooltip="Abort (Esc)" tabindex="-1">
+                ${icons.abort()}
+              </button>
+            </div>
           </div>
         </div>
       </form>
 
       <!-- Context usage footer -->
       <div class="input-footer">
-        <div class="pill session-cost" id="session-cost" title="Session cost"></div>
         <div class="model-selector-group">
           ${modelPickerHtml()}
           ${thinkingPickerHtml('thinking-dropdown')}
         </div>
-        <div class="input-footer-ctx" id="input-footer-ctx">
-          <button class="ctx-usage-btn" id="token-usage" aria-label="Context usage"></button>
-          <div class="context-viz hidden" id="context-viz">
-            <div class="context-viz-title">Context Window</div>
-            <div class="context-bar" id="context-bar"></div>
-            <div class="context-legend" id="context-legend"></div>
-            <div class="context-viz-footer">
-              <span id="context-viz-used"></span>
-              <span id="context-viz-total"></span>
+        <div class="input-footer-right">
+          <div class="pill session-cost has-tooltip has-tooltip-top" id="session-cost" data-tooltip="Session cost"></div>
+          <div class="input-footer-ctx" id="input-footer-ctx">
+            <button class="ctx-usage-btn" id="token-usage" aria-label="Context usage"></button>
+            <div class="context-viz hidden" id="context-viz">
+              <div class="context-viz-title">Context Window</div>
+              <div class="context-bar" id="context-bar"></div>
+              <div class="context-legend" id="context-legend"></div>
+              <div class="context-viz-footer">
+                <span id="context-viz-used"></span>
+                <span id="context-viz-total"></span>
+              </div>
             </div>
           </div>
         </div>
@@ -410,7 +412,7 @@ function buildWebviewHtml(
   <div class="settings-panel hidden" id="skills-panel">
     <div class="settings-header">
       <h3>Loaded Skills</h3>
-      <button class="icon-btn" id="close-skills-btn" title="Close">${icons.close(16)}</button>
+      <button class="icon-btn has-tooltip" id="close-skills-btn" aria-label="Close" data-tooltip="Close">${icons.close(16)}</button>
     </div>
     <div class="settings-body" id="skills-list" style="padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto;">
       <div style="opacity:0.5; text-align:center; padding: 20px 0;">Loading skills...</div>

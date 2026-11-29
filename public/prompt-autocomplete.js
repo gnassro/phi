@@ -78,6 +78,8 @@ export class PromptAutocomplete {
       e.preventDefault();
       this._execute(this.index);
     } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
       this.palette.close();
     }
   }
