@@ -933,10 +933,11 @@ body.hide-thinking .thinking-block { display: none; }
   margin-left: auto;
 }
 
-/* Model + thinking as one compact segmented group */
+/* Model + thinking selectors */
 .model-selector-group {
   display: flex;
   align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 
