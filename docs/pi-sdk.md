@@ -172,9 +172,10 @@ export async function abort() {
 ## Session Management
 
 ```typescript
-// List all sessions for the current project
-export async function getSessions(): Promise<SessionInfo[]> {
-  return await SessionManager.list(cwd);
+// List all sessions for the current project, trimmed for the webview.
+export async function getSessionSummaries(): Promise<SessionSummary[]> {
+  const sessions = await SessionManager.list(cwd);
+  return sessions.map(({ path, name, firstMessage, modified, messageCount }) => ({ ... }));
 }
 
 // Switch to a different session

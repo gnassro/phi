@@ -61,15 +61,20 @@ class PhiChatViewProvider implements vscode.WebviewViewProvider {
 
     // Focus the chat input whenever the Phi view becomes visible
     // (tab switch, phi.openChat, sidebar reveal).
+    // Phi's own focus context key: `focusedView` is never set to a webview
+    // view id, so the webview reports focus/blur to the host instead.
     webviewView.onDidChangeVisibility(() => {
       if (webviewView.visible) {
         void webviewView.webview.postMessage({ type: 'focus_input' });
+      } else {
+        void vscode.commands.executeCommand('setContext', 'phi.chatFocused', false);
       }
     });
 
     // Clean up reference when view is disposed
     webviewView.onDidDispose(() => {
       currentView = null;
+      void vscode.commands.executeCommand('setContext', 'phi.chatFocused', false);
     });
   }
 }
@@ -432,9 +437,7 @@ function buildWebviewHtml(
       <div style="padding: 8px; border-bottom: 1px solid var(--vscode-widget-border, rgba(127,127,127,0.15));">
         <input type="text" id="session-search-input" class="sidebar-search-input" placeholder="Search sessions..." autocomplete="off" />
       </div>
-      <div class="session-list" id="session-list" style="flex:1; overflow-y:auto; padding:8px;">
-        <div class="session-loading">Loading sessions...</div>
-      </div>
+      <div class="session-list" id="session-list" style="flex:1; overflow-y:auto; padding:8px;"></div>
     </div>
   </div>
 

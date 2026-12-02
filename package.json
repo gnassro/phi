@@ -47,7 +47,8 @@
         {
           "type": "webview",
           "id": "phi.chatView",
-          "name": "Phi"
+          "name": "Phi",
+          "icon": "assets/phi-chat.svg"
         }
       ]
     },
@@ -74,7 +75,7 @@
       },
       {
         "command": "phi.newSession",
-        "title": "Phi: New Session",
+        "title": "Phi: New Chat",
         "icon": "$(add)"
       },
       {
@@ -119,6 +120,12 @@
         "key": "ctrl+shift+=",
         "mac": "cmd+shift+=",
         "when": "editorHasSelection"
+      },
+      {
+        "command": "phi.newSession",
+        "key": "ctrl+n",
+        "mac": "cmd+n",
+        "when": "phi.chatFocused || (activeViewlet == 'workbench.view.extension.phi-sidebar' && sideBarFocus) || (activeAuxiliary == 'workbench.view.extension.phi-sidebar' && auxiliaryBarFocus)"
       }
     ],
     "menus": {
