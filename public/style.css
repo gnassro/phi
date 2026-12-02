@@ -1818,6 +1818,10 @@ body.hide-thinking .thinking-block { display: none; }
 }
 
 .session-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   padding: 20px 12px;
   text-align: center;
   color: var(--vscode-descriptionForeground);
@@ -2034,6 +2038,96 @@ body.hide-thinking .thinking-block { display: none; }
   font-size: 11px;
   color: var(--vscode-descriptionForeground);
   opacity: 0.6;
+}
+
+/* Full-pane loading state (switching / creating a session) */
+.loading-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px 20px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.loading-spinner {
+  animation: spin 1s linear infinite;
+  opacity: 0.8;
+}
+
+.loading-label {
+  font-size: 12px;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-spinner { animation: none; }
+}
+
+/* Recent sessions on the empty-state welcome screen */
+.welcome-recent {
+  width: 100%;
+  max-width: 320px;
+  margin-top: 16px;
+  text-align: left;
+}
+
+.welcome-recent-heading {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.6;
+  padding: 0 6px 6px;
+}
+
+.welcome-recent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.welcome-recent-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-foreground);
+  font-family: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.welcome-recent-item:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.welcome-recent-item:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.welcome-recent-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.welcome-recent-meta {
+  flex: none;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  opacity: 0.8;
 }
 
 /* ═══════════════════════════════════════════════════════

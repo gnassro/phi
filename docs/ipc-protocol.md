@@ -52,7 +52,8 @@ type WebviewMessage =
   | { type: "get_skills" }
   // Misc
   | { type: "open_url"; url: string }
-  | { type: "open_file_picker" };
+  | { type: "open_file_picker" }
+  | { type: "ui_focus"; focused: boolean };
 
 interface ImagePayload {
   type: "image";
@@ -96,7 +97,7 @@ VscodeIPC.send({ type: "switch_session", sessionPath: "/path/to/session.jsonl" }
 ```
 
 #### `new_session`
-Create a new Pi session.
+Start a new Pi session. Routed to the `phi.newSession` VS Code command, so every entry point shares one code path (and one error message).
 ```javascript
 VscodeIPC.send({ type: "new_session" });
 ```
@@ -225,7 +226,7 @@ The extension host uses `panel.webview.postMessage(message)`.
 type ExtensionMessage =
   | { type: "pi_event"; event: AgentSessionEvent }
   | { type: "sync"; state: SyncState }
-  | { type: "sessions_list"; sessions: SessionInfo[] }
+  | { type: "sessions_list"; sessions: SessionSummary[] }
   | { type: "editor_context"; context: EditorContext }
   | { type: "add_context"; context: ContextBlock }
   | { type: "prefill_input"; text: string }
@@ -236,7 +237,8 @@ type ExtensionMessage =
   | { type: "navigate_result"; success: boolean; cancelled?: boolean; error?: string }
   | { type: "open_tree" }
   | { type: "skills_data"; skills: Skill[] }
-  | { type: "add_image_attachment"; data: string; mimeType: string };
+  | { type: "add_image_attachment"; data: string; mimeType: string }
+  | { type: "session_loading"; label: string };
 ```
 
 ### `pi_event`
@@ -278,18 +280,15 @@ interface SyncState {
 ```
 
 ### `sessions_list`
-List of sessions for the current project.
+List of sessions for the current project, as the trimmed `SessionSummary` (from `agent-manager.ts`) instead of Pi's full `SessionInfo`.
 
 ```typescript
-interface SessionInfo {
+interface SessionSummary {
   path: string;
-  id: string;
-  cwd: string;
   name?: string;
-  created: Date;
+  firstMessage: string;
   modified: Date;
   messageCount: number;
-  firstMessage: string;
 }
 ```
 
@@ -387,6 +386,22 @@ Images are returned as `add_image_attachment` messages, non-image files as `add_
 
 // Extension Host → Webview (for each non-image file picked)
 { type: "add_context", context: { type: "file", filePath: "src/app.ts" } }
+```
+
+### `session_loading`
+Host → webview. Sent before the host starts a new chat, so the messages pane can show the loading state. Session switches do not use it: there the webview already knows which session it is opening and renders the loading state itself.
+
+```typescript
+{ type: "session_loading", label: "Starting a new chat…" }
+```
+
+### `ui_focus`
+Reports whether the webview iframe currently has focus. The extension host mirrors it into the `phi.chatFocused` context key, which scopes Phi's keybindings (`phi.newSession` on `Cmd/Ctrl+N`). VS Code's own `focusedView` key is never set to a webview view id.
+
+```typescript
+// Webview → Extension Host
+{ type: "ui_focus", focused: true }   // window focus
+{ type: "ui_focus", focused: false }  // window blur
 ```
 
 ### `add_image_attachment`

@@ -5,14 +5,16 @@
  */
 import { VscodeIPC } from './vscode-ipc.js';
 import { ThinkingLevelPicker } from './thinking-level-picker.js';
+import { sessionFilePath } from './session-utils.js';
 
 export class PanelsManager {
-  constructor({ sidebar, chatInput, onSessionSelect, onNewSession, onToggleCompletionSound }) {
+  constructor({ sidebar, chatInput, onSessionSelect, onNewSession, onToggleCompletionSound, onDraftBlocked }) {
     this.sidebar = sidebar;
     this.chatInput = chatInput;
     this.onSessionSelect = onSessionSelect;
     this.onNewSession = onNewSession;
     this.onToggleCompletionSound = onToggleCompletionSound;
+    this.onDraftBlocked = onDraftBlocked;
     this.loadedSkills = [];
 
     // DOM refs - Settings
@@ -192,7 +194,11 @@ export class PanelsManager {
   openHistory() {
     this.historyOverlay.classList.remove('hidden');
     this.historyPanel.classList.remove('hidden');
-    VscodeIPC.send({ type: 'get_sessions' });
+    // The cached list is good enough when it is recent; asking again only to
+    // show a spinner over rows the user could already read.
+    if (this.sidebar.needsSessionsRefresh()) {
+      VscodeIPC.send({ type: 'get_sessions' });
+    }
   }
 
   closeHistory() {
@@ -203,8 +209,17 @@ export class PanelsManager {
   isHistoryOpen() { return !this.historyPanel.classList.contains('hidden'); }
 
   handleSessionSelect(session) {
-    this.sidebar.setActive(session.filePath || session.path || '');
-    const sessionPath = session.filePath || session.path || '';
+    // Switching replays the session onto a cleared composer (handleSync calls
+    // chatInput.clear()), so a draft would be lost. The draft wins — and says
+    // so, otherwise a click looks broken. (Starting a new chat on purpose, via
+    // Cmd/Ctrl+N or ⊕, still discards the draft.)
+    if (this.chatInput.hasContent()) {
+      this.onDraftBlocked?.();
+      return;
+    }
+
+    const sessionPath = sessionFilePath(session);
+    this.sidebar.setActive(sessionPath);
     if (sessionPath) {
       VscodeIPC.send({ type: 'switch_session', sessionPath });
     }

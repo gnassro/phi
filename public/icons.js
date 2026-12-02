@@ -106,6 +106,10 @@ export const icons = {
   caretRight: (size = 8) =>
     `<svg width="${size}" height="${size}" viewBox="0 0 8 8" fill="currentColor"><path d="M2 1l4 3-4 3z"/></svg>`,
 
+  /** Loading spinner — rotated by CSS (`animation: spin`). */
+  spinner: ({ size = 16, className = '' } = {}) =>
+    line('<path d="M21 12a9 9 0 1 1-6.2-8.56"/>', size, '0 0 24 24', 2, className),
+
   // ── Panels / about ────────────────────────────────────────────────────────
   close: (size = 14) => line('<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>', size),
 

@@ -289,15 +289,34 @@ export async function abort(): Promise<void> {
 
 // ─── Session management ───────────────────────────────────────────────────────
 
-export async function getSessions(): Promise<SessionInfo[]> {
-  return await SessionManager.list(cwd);
+/** Fields the webview actually reads from a session list. */
+export type SessionSummary = Pick<SessionInfo, 'path' | 'name' | 'firstMessage' | 'modified' | 'messageCount'>;
+
+/**
+ * Session list for the webview, trimmed to the fields it reads.
+ *
+ * `SessionInfo` also carries `allMessagesText` (every transcript as one string),
+ * which would be cloned over IPC on every request — the History panel and the
+ * empty state only need title, date and message count.
+ */
+export async function getSessionSummaries(): Promise<SessionSummary[]> {
+  const sessions = await SessionManager.list(cwd);
+  return sessions.map(({ path, name, firstMessage, modified, messageCount }) => ({
+    path,
+    name,
+    firstMessage,
+    modified,
+    messageCount,
+  }));
 }
 
 export async function switchSession(sessionPath: string): Promise<void> {
   if (!runtime) throw new Error('[Phi] AgentManager not initialized');
   await runtime.switchSession(sessionPath);
   bindSession(runtime.session);
-  await reconcileModelAfterAuthChange();
+  // Auth does not change here, so skip the provider model refresh: it costs a
+  // network round trip per dynamic provider and would delay every switch.
+  await reconcileModelAfterAuthChange({ refresh: false });
   logRuntimeDiagnostics('Session switch', runtime.diagnostics);
   logModelFallbackMessage('Session switch', runtime.modelFallbackMessage);
 }
@@ -306,7 +325,8 @@ export async function newSession(): Promise<void> {
   if (!runtime) throw new Error('[Phi] AgentManager not initialized');
   await runtime.newSession();
   bindSession(runtime.session);
-  await reconcileModelAfterAuthChange();
+  // See switchSession(): no auth change, so no provider refresh.
+  await reconcileModelAfterAuthChange({ refresh: false });
   logRuntimeDiagnostics('New session', runtime.diagnostics);
   logModelFallbackMessage('New session', runtime.modelFallbackMessage);
 }

@@ -81,10 +81,11 @@ phi/
 │   ├── dropdown-utils.js         ← Keeps open dropdown menus inside the viewport
 │   ├── tooltip-utils.js          ← Keeps CSS tooltips inside the viewport
 │   ├── chat-input.js             ← ContentEditable rich-text input
-│   ├── message-renderer.js       ← Renders user/assistant messages
+│   ├── message-renderer.js       ← Chat messages, welcome screen and loading state
 │   ├── tool-card.js              ← Tool execution cards: bash, edit, read, write
 │   ├── state.js                  ← StateManager for tool execution tracking
 │   ├── session-sidebar.js        ← Session history panel
+│   ├── session-utils.js          ← Session metadata for the history and recent lists
 │   ├── attachment-manager.js      ← File attachments: image paste, file picker, previews
 │   ├── model-picker.js            ← Model dropdown, search, selection
 │   ├── thinking-level-picker.js   ← Thinking level dropdown, selection
@@ -164,10 +165,11 @@ phi/
 │  │  dropdown-utils.js    ← Dropdown viewport clamping       │   │
 │  │  tooltip-utils.js     ← Tooltip viewport clamping        │   │
 │  │  chat-input.js        ← ContentEditable input            │   │
-│  │  message-renderer.js  ← Chat message DOM rendering       │   │
+│  │  message-renderer.js  ← Messages, welcome, loading       │   │
 │  │  tool-card.js         ← Tool execution cards             │   │
 │  │  state.js             ← Tool execution state tracking    │   │
 │  │  session-sidebar.js   ← Session history panel            │   │
+│  │  session-utils.js     ← Session metadata for lists       │   │
 │  │  attachment-manager.js ← File attachments (images + files)  │   │
 │  │  model-picker.js ← Model dropdown + selection            │   │
 │  │  thinking-level-picker.js ← Thinking level dropdown      │   │
@@ -221,6 +223,7 @@ Full specification: `docs/ipc-protocol.md`
 | `get_skills` | Fetch loaded skills list |
 | `open_url` | Open a URL in the user's browser |
 | `open_file_picker` | Open native VS Code file picker to attach files |
+| `ui_focus` | Webview gained/lost focus (drives the `phi.chatFocused` context key) |
 
 ### Extension Host → Webview
 
@@ -228,7 +231,8 @@ Full specification: `docs/ipc-protocol.md`
 |---|---|
 | `pi_event` | Raw Pi SDK `AgentSessionEvent` forwarded to webview |
 | `sync` | Full state snapshot (current branch history including compaction markers, isStreaming, model, cwd) |
-| `sessions_list` | Array of `SessionInfo` for the current project |
+| `sessions_list` | Array of `SessionSummary` (trimmed `SessionInfo`, no transcript text) for the current project |
+| `session_loading` | Announce that a conversation is being opened (shows the loading state) |
 | `editor_context` | Active file, selection, language, diagnostics from VS Code |
 | `add_context` | Context block from editor selection or file (right-click / Cmd+Shift+L) |
 | `prefill_input` | Prefill the chat input with text (Ask About Selection) |
@@ -251,7 +255,7 @@ Full specification: `docs/ipc-protocol.md`
 | `phi.addSelectionToChat` | Phi: Add to Chat | `Cmd+Shift+=` / `Ctrl+Shift+=` | `editorHasSelection` |
 | `phi.addFileToChat` | Phi: Add File to Chat | — | Explorer right-click (files only) |
 | `phi.askAboutSelection` | Phi: Ask About Selection | — | `editorHasSelection` |
-| `phi.newSession` | Phi: New Session | — | Always |
+| `phi.newSession` | Phi: New Chat | `Cmd+N` / `Ctrl+N` | `phi.chatFocused` (webview has focus) |
 | `phi.abortSession` | Phi: Abort Current Turn | `Escape` | Panel focused |
 | `phi.login` | Phi: Login | — | Always |
 | `phi.logout` | Phi: Logout | — | Always |
@@ -355,7 +359,17 @@ Full reference: `docs/pi-sdk.md`
 
 27. **Every `<button>` inside the composer `<form>` needs an explicit `type`.** A `<button>` without `type` defaults to `type="submit"`, so it submits `#chat-form` and sends the drafted message. This bit us when the model/thinking dropdown triggers moved from the header into the composer. Same for inputs inside the form: pressing Enter can trigger implicit form submission, so their `keydown` handlers must `preventDefault()`. As a safety net, `ChatInput`'s submit handler ignores any submit whose `submitter` is not `#send-btn`, and only `#send-btn` may be `type="submit"`.
 
-28. **Icons never live in templates or components.** Every `<svg>` comes from `public/icons.js` (`icons.close(16)`, `icons.robot({ className: 'selector-icon' })`). Keep ids, classes, `type`, `aria-label`, `data-tooltip` and layout styling in the markup/CSS that owns them — the module is markup only, parameterised by size (and `pct` for the donut). The extension host imports it too, typed through `src/icons.d.ts`.
+28. **Icons never live in templates or components.** Every `<svg>` comes from `public/icons.js` (`icons.close(16)`, `icons.robot({ className: 'selector-icon' })`). Keep ids, classes, `type`, `aria-label`, `data-tooltip` and layout styling in the markup/CSS that owns them — the module is markup only, parameterised by size (and `pct` for the donut). The extension host imports it too, typed through `src/icons.d.ts` — a new icon must be declared there as well, or `pnpm run typecheck` fails only when the host starts using it (esbuild does not typecheck, so the bundle builds fine until then).
+
+29. **Scope global keybindings with a `when` clause instead of catching keys in the webview.** VS Code forwards every keydown from a webview iframe to the workbench keybinding service (`did-keydown`), so a `Ctrl+N`/`Cmd+N` handler in `public/app.js` fires *and* the workbench runs its own `New File` default. Declare the shortcut in `package.json` with `"when": "phi.chatFocused || (activeViewlet == 'workbench.view.extension.phi-sidebar' && sideBarFocus) || (activeAuxiliary == 'workbench.view.extension.phi-sidebar' && auxiliaryBarFocus)"` — the native context keys keep the key routed to Phi (instead of falling through to VS Code's "New File") while Phi's container is focused but the extension host has not finished registering the command. Webview-side `keydown` handlers are only safe for keys VS Code does not bind (e.g. `Escape`, `/`).
+
+30. **Never use `focusedView == 'phi.chatView'` to detect Phi focus — use `phi.chatFocused`.** A webview *view* is rendered as an absolutely-positioned overlay appended to the workbench root, anchored over the view pane, so the pane's DOM focus tracker never sees the iframe's focus and `focusedView` stays unset (unlike webview *editors*, which do set `activeWebviewPanelId`). Phi therefore reports `window` focus/blur from `public/app.js` (`ui_focus`) and `ipc-bridge.ts` mirrors it into the `phi.chatFocused` context key, cleared on view hide/dispose. Because VS Code can restore the view without delivering a `focus` event (and the host resets the key on hide), a `pointerdown` re-asserts focus with `force`, and the boot path reports `document.hasFocus()`.
+
+31. **A new Pi session is never an empty branch.** Pi appends `model_change` and `thinking_level_change` entries when a session is created (`dist/core/sdk.js`, "Save initial model and thinking level for new sessions"). Never use `entries.length` to detect an empty conversation — it is always > 0, and `renderHistory()` skips metadata entries, which left the messages pane blank and made the welcome/empty state unreachable. Use `hasConversation()` from `public/session-utils.js` (`message` / `compaction` / `branch_summary` entries only).
+
+32. **Register commands synchronously, before anything in `activate()` awaits.** A keybinding whose command is not registered does nothing, so `registerCommands(ctx)` is the first statement — before `EnvManager.initialize()`, `PanelManager.initialize()`, `IpcBridge.initialize()` and the awaited Pi runtime boot. The window *before* that cannot be closed: until the extension host reports our manifest, nothing declared under the `contributes` key exists yet, so `Cmd/Ctrl+N` belongs to VS Code's "New File". VS Code's own chat swallows that key only because it is core, not an extension. Keep `activationEvents` as `["onStartupFinished"]`: `onView:phi.chatView` is generated from `contributes.views` and appended to the trigger set (a set of independent events — whichever fires first), so the panel still activates on layout restore, earlier than `startupFinished`; listing it by hand is redundant and warns. Do not switch to `["*"]`: it does not help and makes `vsce` warn about startup cost.
+
+33. **Session switch/create must not refresh provider auth.** `reconcileModelAfterAuthChange()` defaults to `{ refresh: true }`, which hits the network for dynamic providers. Auth has not changed when the user switches or creates a session, so pass `{ refresh: false }` there — `runtime.switchSession()` already costs a session-file read plus a services rebuild. Only login/logout/API-key mutations (and startup) should refresh.
 
 ---
 

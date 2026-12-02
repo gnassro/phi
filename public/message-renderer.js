@@ -4,6 +4,7 @@
 
 import { highlightRenderedCodeBlocks, renderMarkdown, renderUserMarkdown } from './markdown.js';
 import { icons } from './icons.js';
+import { formatRelativeTime, sessionDisplayTitle, sessionModifiedAt } from './session-utils.js';
 
 export class MessageRenderer {
   constructor(container) {
@@ -33,6 +34,10 @@ export class MessageRenderer {
         <div class="welcome-icon">φ</div>
         <p>Welcome to Phi</p>
         <p class="hint">Type a message below to start chatting with Pi, or use <kbd>Cmd+Shift+L</kbd> to open this panel anytime.</p>
+        <div class="welcome-recent hidden" id="welcome-recent">
+          <div class="welcome-recent-heading">Recent sessions</div>
+          <div class="welcome-recent-list" id="welcome-recent-list"></div>
+        </div>
         <div class="shortcuts-hint">
           <span>Enter — Send</span>
           <span>Shift+Enter — Newline</span>
@@ -40,6 +45,70 @@ export class MessageRenderer {
         </div>
       </div>
     `;
+    if (typingIndicator) {
+      this.container.appendChild(typingIndicator);
+    }
+  }
+
+  /**
+   * Fill the "Recent sessions" block of the empty-state welcome screen.
+   * Mirrors VS Code's native chat agent: an empty new session shows previous
+   * conversations instead of a blank pane. Hidden when there is nothing to
+   * show (e.g. the very first session in a project).
+   *
+   * @param {Array} sessions - already selected by `recentSessions()`
+   * @param {(session: any) => void} onSelect - called when a row is clicked
+   */
+  renderRecentSessions(sessions, onSelect) {
+    const block = this.container.querySelector('#welcome-recent');
+    const list = this.container.querySelector('#welcome-recent-list');
+    if (!block || !list) return;
+
+    const recent = sessions || [];
+
+    list.innerHTML = '';
+    if (recent.length === 0) {
+      block.classList.add('hidden');
+      return;
+    }
+
+    for (const session of recent) {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'welcome-recent-item';
+
+      const title = document.createElement('span');
+      title.className = 'welcome-recent-title';
+      title.textContent = sessionDisplayTitle(session);
+
+      const meta = document.createElement('span');
+      meta.className = 'welcome-recent-meta';
+      meta.textContent = formatRelativeTime(sessionModifiedAt(session));
+
+      row.append(title, meta);
+      row.addEventListener('click', () => onSelect(session));
+      list.appendChild(row);
+    }
+
+    block.classList.remove('hidden');
+  }
+
+  /**
+   * Full-pane loading state.
+   *
+   * Opening a conversation (a new chat or a switch to another session) re-reads
+   * the session file and rebuilds the agent services, which takes long enough
+   * that the previous conversation must not just sit there frozen.
+   */
+  renderLoading(label) {
+    const typingIndicator = document.getElementById('typing-indicator');
+    this.container.innerHTML = `
+      <div class="loading-state">
+        ${icons.spinner({ size: 22, className: 'loading-spinner' })}
+        <span class="loading-label"></span>
+      </div>
+    `;
+    this.container.querySelector('.loading-label').textContent = label;
     if (typingIndicator) {
       this.container.appendChild(typingIndicator);
     }

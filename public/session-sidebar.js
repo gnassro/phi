@@ -5,15 +5,30 @@
  */
 
 import { VscodeIPC } from './vscode-ipc.js';
+import { icons } from './icons.js';
+import { formatRelativeTime, recentSessions, sessionDisplayTitle, sessionFilePath, sessionModifiedAt } from './session-utils.js';
+
+/** A list younger than this is good enough; the host re-reads every session file. */
+const SESSION_LIST_FRESH_MS = 1000;
 
 export class SessionSidebar {
   constructor(container, onSessionSelect) {
     this.container = container;
     this.onSessionSelect = onSessionSelect;
-    this.activeSessionFile = null;
+    this.activeSessionFile = '';
     this.sessions = [];
+    this.sessionsCwd = '';
+    this.loaded = false;
+    this.sessionsFetchedAt = 0;
     this.searchQuery = '';
     this.favourites = JSON.parse(localStorage.getItem('phi-favourites') || '[]');
+
+    this.render();   // shows the loading state until the first list arrives
+  }
+
+  /** Sessions to offer on an empty chat (newest first, active one excluded). */
+  sessionsForEmptyState(limit = 5) {
+    return recentSessions(this.sessions, this.activeSessionFile, limit);
   }
 
   saveFavourites() {
@@ -36,10 +51,31 @@ export class SessionSidebar {
   }
 
   /**
-   * Update the session list. Called when sessions_list message arrives.
+   * Update the session list. Called when a `sessions_list` message arrives.
    */
   setSessions(sessions) {
     this.sessions = sessions || [];
+    this.loaded = true;
+    this.sessionsFetchedAt = Date.now();
+    this.render();
+  }
+
+  /** True when the cached list is old enough to be worth re-reading from disk. */
+  needsSessionsRefresh() {
+    return this.sessionsFetchedAt === 0 || Date.now() - this.sessionsFetchedAt >= SESSION_LIST_FRESH_MS;
+  }
+
+  /**
+   * Tag the project the cached list belongs to. Switching workspace folders
+   * drops it: the previous project's conversations must not be painted while
+   * the fresh list is on its way.
+   */
+  setCwd(cwd) {
+    if (!cwd || cwd === this.sessionsCwd) return;
+    this.sessionsCwd = cwd;
+    this.sessions = [];
+    this.loaded = false;
+    this.sessionsFetchedAt = 0;   // the cached list belongs to another project
     this.render();
   }
 
@@ -67,22 +103,22 @@ export class SessionSidebar {
   }
 
   clearActive() {
-    this.activeSessionFile = null;
+    this.activeSessionFile = '';
     this.container.querySelectorAll('.session-item').forEach(el => el.classList.remove('active'));
   }
 
   buildSessionItem(session) {
     const item = document.createElement('div');
     item.className = 'session-item';
-    item.dataset.filePath = session.filePath || session.path || '';
+    item.dataset.filePath = sessionFilePath(session);
 
     const isActive = item.dataset.filePath === this.activeSessionFile;
     if (isActive) {
       item.classList.add('active');
     }
 
-    const title = session.name || session.firstMessage || 'Empty session';
-    const time = this.formatTime(session.mtime || session.modified || session.timestamp);
+    const title = sessionDisplayTitle(session);
+    const time = formatRelativeTime(sessionModifiedAt(session));
     const favIcon = this.isFavourite(item.dataset.filePath) ? '<span class="session-fav-icon">★</span>' : '';
 
     // The currently-active session is bound to the live runtime; deleting it
@@ -122,6 +158,11 @@ export class SessionSidebar {
   }
 
   render() {
+    if (!this.loaded) {
+      this.container.innerHTML = `<div class="session-loading">${icons.spinner({ size: 16, className: 'loading-spinner' })}<span>Loading sessions…</span></div>`;
+      return;
+    }
+
     if (this.sessions.length === 0) {
       this.container.innerHTML = '<div class="session-loading">No sessions found</div>';
       return;
@@ -130,9 +171,7 @@ export class SessionSidebar {
     this.container.innerHTML = '';
 
     // Favourites section
-    const favSessions = this.sessions.filter(s =>
-      this.isFavourite(s.filePath || s.path || '')
-    );
+    const favSessions = this.sessions.filter(s => this.isFavourite(sessionFilePath(s)));
 
     if (favSessions.length > 0) {
       const favGroup = document.createElement('div');
@@ -169,26 +208,6 @@ export class SessionSidebar {
     this.container.appendChild(allGroup);
 
     if (this.searchQuery) this.applySearch();
-  }
-
-  formatTime(timestamp) {
-    try {
-      const date = new Date(timestamp);
-      const now = new Date();
-      const diffMs = now.getTime() - date.getTime();
-      const diffMins = Math.floor(diffMs / 60000);
-      const diffHours = Math.floor(diffMs / 3600000);
-      const days = Math.floor(diffMs / 86400000);
-
-      if (diffMins < 1) return 'Just now';
-      if (diffMins < 60) return `${diffMins}m ago`;
-      if (diffHours < 24) return `${diffHours}h ago`;
-      if (days === 1) return 'Yesterday';
-      if (days < 7) return date.toLocaleDateString([], { weekday: 'long' });
-      return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
-    } catch {
-      return '';
-    }
   }
 
   escapeHtml(text) {

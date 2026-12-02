@@ -80,8 +80,22 @@ This file tracks all tasks for the Phi project.
 - [x] ~~Thinking level button (cycles off/low/medium/high)~~ — REMOVED: replaced by the thinking level dropdown
 - [x] Thinking level dropdown (explicit level, options from the current model)
 - [x] New Chat button
+- [x] `Cmd/Ctrl+N` shortcut for a new session (only while the Phi webview is focused)
 - [x] History button (opens session history panel)
 - [x] Settings button (opens settings panel)
+
+#### Session Switch Feedback ✅
+- [x] Loading state (spinner + label) while a session is opening — new chat or switching
+- [x] Spinner is delayed for switches (a new chat shows it at once); a retry hint replaces it if the session never opens
+- [x] Action that fails in the webview surfaces an error message instead of nothing
+- [x] Switching and new chat no longer trigger a provider model refresh (network) — only auth changes do
+
+#### Recent Sessions on the Empty State ✅
+- [x] Fix: the empty state never showed — a new Pi session always carries `model_change` entries, so counting entries is not a conversation test
+- [x] Empty chat lists the last 5 conversations ("Recent sessions"), like VS Code's native chat agent
+- [x] Rows show title + relative time and switch to that session on click
+- [x] Hidden when there is no past session to show
+- [x] Shared session helpers in `public/session-utils.js`
 
 #### Session History Panel — `public/session-sidebar.js` ✅
 - [x] Create `public/session-sidebar.js` — session history panel

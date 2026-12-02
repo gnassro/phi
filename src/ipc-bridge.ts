@@ -49,7 +49,8 @@ type WebviewMessage =
   | { type: 'get_skills' }
   // Misc
   | { type: 'open_url'; url: string }
-  | { type: 'open_file_picker' };
+  | { type: 'open_file_picker' }
+  | { type: 'ui_focus'; focused: boolean };
 
 let initialized = false;
 
@@ -62,7 +63,16 @@ export function initialize(): void {
 
   // Handle messages from the webview
   PanelManager.onMessage((raw) => {
-    handleWebviewMessage(raw as WebviewMessage);
+    // The webview can act before the Pi runtime exists (it is created first),
+    // so a rejected action must be reported instead of becoming an unhandled
+    // rejection — the user would see a bubble that never gets an answer.
+    handleWebviewMessage(raw as WebviewMessage).catch((err: unknown) => {
+      const message = err instanceof Error ? err.message : String(err);
+      vscode.window.showErrorMessage(`[Phi] ${message}`);
+      // Actions announce a loading state (e.g. a session switch); the failure
+      // path has no sync of its own, so the pane would spin until the watchdog.
+      sendSync();
+    });
   });
 
   // Push editor context changes to webview (debounced 300ms)
@@ -94,9 +104,16 @@ async function handleWebviewMessage(message: WebviewMessage): Promise<void> {
       pushEditorContext();
       break;
 
+    // ── Focus ──
+    // Drives the `phi.chatFocused` context key used by Phi's keybindings
+    // (e.g. Cmd/Ctrl+N). VS Code's `focusedView` is not set for webview views.
+    case 'ui_focus':
+      void vscode.commands.executeCommand('setContext', 'phi.chatFocused', message.focused === true);
+      break;
+
     // ── Sessions ──
     case 'get_sessions': {
-      const sessions = await AgentManager.getSessions();
+      const sessions = await AgentManager.getSessionSummaries();
       PanelManager.send({ type: 'sessions_list', sessions });
       break;
     }
@@ -107,8 +124,9 @@ async function handleWebviewMessage(message: WebviewMessage): Promise<void> {
       break;
 
     case 'new_session':
-      await AgentManager.newSession();
-      sendSync();
+      // Routed through the command so every entry point shares one code path
+      // (and one error message).
+      await vscode.commands.executeCommand('phi.newSession');
       break;
 
     case 'delete_session':
