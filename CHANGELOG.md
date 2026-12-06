@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.13.0] - 2026-12-06
+
+### Added
+- add new-chat shortcut, show recent sessions on empty state and session-switch feedback (#35)
+
+
 ## [0.12.0] - 2026-11-29
 
 ### Added
