@@ -24,6 +24,7 @@ declare module '*/icons.js' {
     chevronDown(options?: ChevronOptions): string;
     chevronRight(size?: number): string;
     caretRight(size?: number): string;
+    spinner(options?: IconOptions): string;
     close(size?: number): string;
     info(size?: number): string;
     github(size?: number): string;

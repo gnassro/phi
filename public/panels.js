@@ -5,14 +5,16 @@
  */
 import { VscodeIPC } from './vscode-ipc.js';
 import { ThinkingLevelPicker } from './thinking-level-picker.js';
+import { sessionDisplayTitle, sessionFilePath } from './session-utils.js';
 
 export class PanelsManager {
-  constructor({ sidebar, chatInput, onSessionSelect, onNewSession, onToggleCompletionSound }) {
+  constructor({ sidebar, chatInput, onSessionSelect, onNewSession, onToggleCompletionSound, hasDraft }) {
     this.sidebar = sidebar;
     this.chatInput = chatInput;
     this.onSessionSelect = onSessionSelect;
     this.onNewSession = onNewSession;
     this.onToggleCompletionSound = onToggleCompletionSound;
+    this.hasDraft = hasDraft || (() => this.chatInput.hasContent());
     this.loadedSkills = [];
 
     // DOM refs - Settings
@@ -192,7 +194,11 @@ export class PanelsManager {
   openHistory() {
     this.historyOverlay.classList.remove('hidden');
     this.historyPanel.classList.remove('hidden');
-    VscodeIPC.send({ type: 'get_sessions' });
+    // The cached list is good enough when it is recent; asking again only to
+    // show a spinner over rows the user could already read.
+    if (this.sidebar.needsSessionsRefresh()) {
+      VscodeIPC.send({ type: 'get_sessions' });
+    }
   }
 
   closeHistory() {
@@ -203,11 +209,22 @@ export class PanelsManager {
   isHistoryOpen() { return !this.historyPanel.classList.contains('hidden'); }
 
   handleSessionSelect(session) {
-    this.sidebar.setActive(session.filePath || session.path || '');
-    const sessionPath = session.filePath || session.path || '';
-    if (sessionPath) {
-      VscodeIPC.send({ type: 'switch_session', sessionPath });
+    const sessionPath = sessionFilePath(session);
+    if (!sessionPath) return;
+
+    // When a draft exists, let the host show a native modal (Move / Discard /
+    // Cancel) before closing History or starting the loading state.
+    if (this.hasDraft()) {
+      VscodeIPC.send({
+        type: 'switch_session',
+        sessionPath,
+        sessionTitle: sessionDisplayTitle(session),
+      });
+      return;
     }
+
+    this.sidebar.setActive(sessionPath);
+    VscodeIPC.send({ type: 'switch_session', sessionPath });
     this.closeHistory();
     this.onSessionSelect(session);
   }

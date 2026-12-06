@@ -10,6 +10,7 @@ import { MessageRenderer } from './message-renderer.js';
 import { ToolCardRenderer } from './tool-card.js';
 import { StateManager } from './state.js';
 import { SessionSidebar } from './session-sidebar.js';
+import { hasConversation, sessionDisplayTitle } from './session-utils.js';
 import { EXTENSION_VERSION, EXTENSION_VERSION_WITH_BUILD, PI_SDK_VERSION } from './version.js';
 
 // Modules extracted from app.js
@@ -50,6 +51,46 @@ const sidebar = new SessionSidebar(
   (session) => panels.handleSessionSelect(session)
 );
 
+// Loading state shown while a conversation is being opened.
+// A switch costs a session file read plus a services rebuild (~75ms warm) and
+// keeps the previous conversation on screen until it lands, so the spinner is
+// delayed: a fast switch must not flash. A new chat replaces the conversation
+// outright, so it announces itself immediately (`delay = 0`).
+// The `sync` it triggers clears everything; the watchdog covers an open that
+// never completes.
+const SESSION_LOADING_DELAY_MS = 120;
+const SESSION_LOADING_TIMEOUT_MS = 15000;
+
+let sessionLoadingShowTimer = null;
+let sessionLoadingTimeoutTimer = null;
+
+function showSessionLoading(label, delay = SESSION_LOADING_DELAY_MS) {
+  clearSessionLoading();
+  sessionLoadingShowTimer = setTimeout(() => {
+    sessionLoadingShowTimer = null;
+    messageRenderer.renderLoading(label);
+    sessionLoadingTimeoutTimer = setTimeout(() => {
+      sessionLoadingTimeoutTimer = null;
+      messageRenderer.clear();
+      messageRenderer.renderSystemMessage('The session did not load. Try again.');
+    }, SESSION_LOADING_TIMEOUT_MS);
+  }, delay);
+}
+
+function clearSessionLoading() {
+  clearTimeout(sessionLoadingShowTimer);
+  clearTimeout(sessionLoadingTimeoutTimer);
+  sessionLoadingShowTimer = null;
+  sessionLoadingTimeoutTimer = null;
+}
+
+function renderWelcomeRecent() {
+  messageRenderer.renderRecentSessions(
+    sidebar.sessionsForEmptyState(),
+    (session) => panels.handleSessionSelect(session)
+  );
+}
+
 const COMPLETION_SOUND_STORAGE_KEY = 'phi-completion-sound';
 
 let completionSoundEnabled = localStorage.getItem(COMPLETION_SOUND_STORAGE_KEY) === 'true';
@@ -60,13 +101,16 @@ let currentAgentOutcome = 'success';
 const panels = new PanelsManager({
   sidebar,
   chatInput,
-  onSessionSelect: () => {
+  onSessionSelect: (session) => {
     costMonitor.reset();
+    showSessionLoading(`Opening ${sessionDisplayTitle(session)}…`);
   },
   onNewSession: () => {
+    // The host checks for unsent drafts and announces the loading state for
+    // every entry point, so nothing to reset or show here yet.
     VscodeIPC.send({ type: 'new_session' });
-    costMonitor.reset();
   },
+  hasDraft: () => hasUnsentDraft(),
   onToggleCompletionSound: (enabled) => {
     completionSoundEnabled = enabled;
     if (enabled) unlockCompletionSound();
@@ -437,10 +481,14 @@ function applyThinkingState(availableLevels, level) {
 }
 
 function handleSync(syncState) {
+  clearSessionLoading();
   state.reset();
   messageRenderer.clear();
   toolCardRenderer.clear();
-  chatInput.clear();
+  if (!syncState.preserveDraft) {
+    chatInput.clear();
+    attachmentManager.clearImages();
+  }
 
   costMonitor.reset();
   costMonitor.setCost(syncState.sessionStats?.cost ?? 0);
@@ -462,22 +510,31 @@ function handleSync(syncState) {
     commandPalette.updateSkills(syncState.skills);
   }
 
-  if (syncState.entries && syncState.entries.length > 0) {
-    renderHistory(syncState.entries);
-  } else {
-    messageRenderer.renderWelcome();
-  }
+  sidebar.setCwd(syncState.cwd);
 
-  // Keep the session sidebar in sync with the runtime's current session.
   // The runtime auto-resumes the most recent session on project open
   // (SessionManager.continueRecent), and `sync` is the canonical source of
-  // truth for that file path. Without this, opening the History panel
-  // before any user interaction shows no active row highlight.
+  // truth for that file path. Set before the empty-state render so the active
+  // session is excluded from "Recent sessions".
   sidebar.setActive(syncState.sessionFile || '');
+
+  if (hasConversation(syncState.entries)) {
+    renderHistory(syncState.entries);
+  } else {
+    // Empty session: welcome screen + recent sessions (like VS Code's native
+    // chat agent). The list is a disk scan on the host, so it is only re-read
+    // when the cached one is stale.
+    messageRenderer.renderWelcome();
+    renderWelcomeRecent();
+    if (sidebar.needsSessionsRefresh()) {
+      VscodeIPC.send({ type: 'get_sessions' });
+    }
+  }
 
   state.setStreaming(syncState.isStreaming);
   showTypingIndicator(syncState.isStreaming, 'Thinking');
   updateUI();
+  updateSendButtonState();
   costMonitor.updateDisplay();
 }
 
@@ -686,19 +743,47 @@ function focusChatInput() {
   chatInput.focus();
 }
 
-// The extension host tells us when the view becomes visible (tab switch, phi.openChat)
-VscodeIPC.on('focus_input', focusChatInput);
-// Fallbacks for browser focus (code-server runs the webview in an iframe).
-// Defer one tick so a pointer click inside the messages area or a button can claim focus/selection first.
+// ── Focus reporting ──────────────────────────────────────────────────────────
+// The host mirrors this into the `phi.chatFocused` context key that scopes
+// Phi's keybindings (VS Code's `focusedView` never becomes `phi.chatView` while
+// this iframe has focus — the webview is an overlay, not a child of the view).
+// Messages are deduped: the host clears the key when the view is hidden and
+// tells us through `focus_input` (below), which is when the cache is dropped.
+let reportedFocus = false;
+
+function reportFocus(focused) {
+  if (reportedFocus === focused) return;
+  reportedFocus = focused;
+  VscodeIPC.send({ type: 'ui_focus', focused });
+}
+
+document.addEventListener('pointerdown', () => reportFocus(true));
+
+// Host → webview when the view becomes visible (tab switch, phi.openChat).
+// The host drops `phi.chatFocused` at that moment, so the dedupe cache is reset
+// and the real focus state reported before the caret moves into the input.
+VscodeIPC.on('focus_input', () => {
+  reportedFocus = false;
+  reportFocus(document.hasFocus());
+  focusChatInput();
+});
+
 window.addEventListener('focus', () => {
+  reportFocus(true);
+  // Fallbacks for browser focus (the webview runs in an iframe). Defer one tick
+  // so a pointer click inside the messages area or a button can claim
+  // focus/selection first.
   requestAnimationFrame(() => {
     const active = document.activeElement;
     if (active && active !== document.body && active !== document.documentElement) return;
     focusChatInput();
   });
 });
+window.addEventListener('blur', () => reportFocus(false));
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) focusChatInput();
+  if (document.hidden) return;
+  reportFocus(document.hasFocus());
+  focusChatInput();
 });
 
 // ═══════════════════════════════════════
@@ -747,12 +832,25 @@ function updateUI() {
   abortBtn.classList.toggle('hidden', !streaming);
 }
 
+function hasUnsentDraft() {
+  return chatInput.hasContent() || attachmentManager.hasPending();
+}
+
+let reportedDraft = false;
+function reportDraft(hasDraft) {
+  if (reportedDraft === hasDraft) return;
+  reportedDraft = hasDraft;
+  VscodeIPC.send({ type: 'ui_draft', hasDraft });
+}
+
 /**
  * Send button is disabled until there is something to send
  * (typed text, context chips or pending images).
  */
 function updateSendButtonState() {
-  sendBtn.disabled = !(chatInput.hasContent() || attachmentManager.hasPending());
+  const hasDraft = hasUnsentDraft();
+  sendBtn.disabled = !hasDraft;
+  reportDraft(hasDraft);
 }
 
 chatInput.onChange = updateSendButtonState;
@@ -770,8 +868,15 @@ function escapeHtml(text) {
 
 VscodeIPC.on('pi_event', (msg) => handlePiEvent(msg.event));
 VscodeIPC.on('sync', (msg) => handleSync(msg.state));
+VscodeIPC.on('session_loading', (msg) => {
+  // Sent by the host for new-chat and confirmed draft-bearing switches.
+  panels.closeHistory();
+  costMonitor.reset();
+  showSessionLoading(msg.label || 'Loading…', 0);
+});
 VscodeIPC.on('sessions_list', (msg) => {
-  sidebar.setSessions(msg.sessions);
+  sidebar.setSessions(msg.sessions || []);
+  renderWelcomeRecent();
 });
 VscodeIPC.on('add_context', (msg) => {
   if (msg.context) chatInput.insertContextRef(msg.context);
@@ -839,6 +944,13 @@ updateSendButtonState();
 VscodeIPC.send({ type: 'request_sync' });
 VscodeIPC.send({ type: 'get_state' });
 messageRenderer.renderWelcome();
+
+// Report the focus state we boot with: when the panel is already focused
+// (window reload, restored context) no `focus` event ever fires, which would
+// leave `phi.chatFocused` unset and Cmd/Ctrl+N dead until the user clicks away
+// and back in.
+reportFocus(document.hasFocus());
+VscodeIPC.send({ type: 'ui_draft', hasDraft: hasUnsentDraft() });
 
 // If the view is already focused when we boot, put the caret in the input
 if (document.hasFocus()) focusChatInput();

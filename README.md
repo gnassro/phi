@@ -129,8 +129,8 @@ code --install-extension phi-agent-0.12.0.vsix
 | Add file to chat | Right-click file in Explorer → "Phi: Add File to Chat" |
 | Attach files | Click 📎 in the input area (images + any file type) |
 | Paste images | `Cmd+V` / `Ctrl+V` with image in clipboard |
-| New session | Command Palette → "Phi: New Session" |
-| Switch session | Click the 🕐 history button → select a session |
+| New chat | `Cmd+N` / `Ctrl+N` while the Phi chat has focus, the ⊕ button in the header, or Command Palette → "Phi: New Chat" |
+| Switch / reopen a session | Click the 🕐 history button, or pick one from "Recent sessions" on an empty chat |
 | Switch model | Click the model dropdown in the header |
 | Compact context | Click the commands button (in chat input) → "Compact" |
 | View session stats | Click the commands button (in chat input) → "Session Stats" |

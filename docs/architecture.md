@@ -38,6 +38,7 @@ Phi is a VS Code extension. It has two runtime environments that are completely 
 │  │  public/tool-card.js            │                             │
 │  │  public/state.js                │                             │
 │  │  public/session-sidebar.js      │                             │
+│  │  public/session-utils.js        │                             │
 │  │  public/thinking-level-picker.js│                             │
 │  │  public/markdown.js             │                             │
 │  │  public/syntax-highlighter.js   │                             │
@@ -58,20 +59,23 @@ Phi is a VS Code extension. It has two runtime environments that are completely 
 The entry point. VS Code calls `activate(ctx)` when the extension loads.
 
 Responsibilities:
+- Register all commands via `commands.ts` **first, before anything awaits** — a keybinding bound to a command that is not registered yet does nothing
 - Call `EnvManager.initialize(ctx)` before Pi boots so Phi-local provider env vars are visible to the SDK
+- Call `PanelManager.initialize(ctx)` + `IpcBridge.initialize()` so the view can render while the runtime boots
 - Call `AgentManager.initialize(cwd)` to boot the Pi session
-- Call `PanelManager.initialize(ctx)` to set up webview factory
-- Register all commands via `commands.ts`
-- Wire `AgentManager` events → `IpcBridge` → Webview
+- Wire `AgentManager` events → `IpcBridge` → Webview, then `IpcBridge.sendSync()` (the webview may already have synced with no runtime)
 - Call `deactivate()` on extension unload (dispose Pi session)
 
 ```typescript
 export async function activate(ctx: vscode.ExtensionContext) {
   const cwd = vscode.workspace.workspaceFolders?.[0].uri.fsPath ?? process.cwd();
-  await EnvManager.initialize(ctx);
-  await AgentManager.initialize(cwd);
-  PanelManager.initialize(ctx);
   registerCommands(ctx);
+  await EnvManager.initialize(ctx);
+  PanelManager.initialize(ctx);
+  IpcBridge.initialize();
+  await AgentManager.initialize(cwd);
+  AgentManager.subscribe((event) => IpcBridge.forwardPiEvent(event));
+  IpcBridge.sendSync();
 }
 
 export async function deactivate() {
@@ -89,7 +93,7 @@ Responsibilities:
 - `abort()` — cancels current turn
 - `switchSession(path)` — replaces the active session via `runtime.switchSession()` and rebinds listeners
 - `newSession()` — replaces the active session via `runtime.newSession()` and rebinds listeners
-- `getSessions()` — returns `SessionManager.list(cwd)`
+- `getSessionSummaries()` — `SessionManager.list(cwd)`, trimmed to the fields the webview reads
 - `getHistoryEntries()` — returns the full current branch from `session.sessionManager.getBranch()` so restored chats can show pre-compaction messages and compaction markers
 - `subscribe(listener)` — forward all `AgentSessionEvent` to callers
 - `dispose()` — cleans up runtime on extension deactivate
@@ -143,7 +147,7 @@ All `vscode.commands.registerCommand()` calls.
 Commands registered:
 - `phi.openChat` — open/reveal the Phi panel
 - `phi.askAboutSelection` — get selection context → send to Pi
-- `phi.newSession` — create a new Pi session
+- `phi.newSession` — start a new Pi session (no confirmation prompt)
 - `phi.abortSession` — abort the current Pi turn
 - `phi.login` — unified provider login/setup (auth method picker → provider picker → OAuth browser flow or API-key/setup guidance)
 - `phi.logout` — OAuth logout (QuickPick)

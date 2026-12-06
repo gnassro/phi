@@ -413,17 +413,29 @@ export function registerCommands(ctx: vscode.ExtensionContext): void {
   );
 
   // ── phi.newSession ────────────────────────────────────────────────────────
+  // The one path for starting a conversation, whatever invoked it: the header
+  // ⊕ button (through the `new_session` IPC message), the Cmd/Ctrl+N keybinding
+  // or VS Code's command palette. Starts immediately when the composer is empty;
+  // when an unsent draft exists, asks whether to move it, discard it, or cancel.
+  // The keybinding only fires while the webview has focus (phi.chatFocused),
+  // so VS Code's "New File" shortcut keeps working everywhere else.
   ctx.subscriptions.push(
     vscode.commands.registerCommand('phi.newSession', async () => {
-      const confirmed = await vscode.window.showWarningMessage(
-        'Start a new Pi session? The current conversation will be saved.',
-        { modal: true },
-        'New Session'
-      );
-      if (confirmed === 'New Session') {
+      try {
+        const decision = await IpcBridge.confirmUnsentDraft('new');
+        if (decision === 'cancel') return;
+
+        // Announced by the host, so entry points that never touch the webview
+        // get the same spinner as the header button.
+        PanelManager.send({ type: 'session_loading', label: 'Starting a new chat…' });
         await AgentManager.newSession();
-        IpcBridge.sendSync();
-        vscode.window.showInformationMessage('[Phi] New session started.');
+        IpcBridge.sendSync({ preserveDraft: decision === 'move' });
+      } catch (err: any) {
+        // A silent failure here is invisible when triggered by a keybinding.
+        vscode.window.showErrorMessage(`[Phi] Could not start a new chat: ${err?.message ?? err}`);
+        // The `session_loading` above is only cleared by a sync; without this
+        // the pane spins until the 15s watchdog fires. Keep any draft intact.
+        IpcBridge.sendSync({ preserveDraft: true });
       }
     })
   );
@@ -451,7 +463,7 @@ export function registerCommands(ctx: vscode.ExtensionContext): void {
           }
 
           // Always refresh the sessions list
-          const sessions = await AgentManager.getSessions();
+          const sessions = await AgentManager.getSessionSummaries();
           PanelManager.send({ type: 'sessions_list', sessions });
         } catch (err: any) {
           vscode.window.showErrorMessage(`Failed to delete session: ${err.message}`);

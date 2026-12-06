@@ -8,25 +8,35 @@ import * as EnvManager from './env-manager.js';
 
 /**
  * Called by VS Code when the extension activates.
- * Activation is triggered by "onStartupFinished" — runs shortly after
- * VS Code finishes loading the workspace.
+ * Activation is triggered by "onStartupFinished", or earlier by the implicit
+ * "onView:phi.chatView" event when the panel is restored with the window.
  *
  * Boot order:
  *  1. Determine the workspace CWD
- *  2. Initialize Phi-local provider environment variables
- *  3. Initialize AgentManager (boots Pi SDK runtime)
- *  4. Initialize PanelManager (registers webview factory)
- *  5. Wire Pi events → IpcBridge → Webview
- *  6. Register all VS Code commands
+ *  2. Register all VS Code commands (before anything awaits)
+ *  3. Apply Phi-local provider environment variables
+ *  4. Initialize PanelManager (webview factory) + IpcBridge
+ *  5. Initialize AgentManager (boots the Pi SDK runtime)
+ *  6. Wire Pi events → IpcBridge → Webview
+ *  7. Push a fresh sync now that the runtime exists
+ *  8. Register the floating "Chat ⌘+" button on text selection
+ *  9. Add the status bar button
+ * 10. Move Phi to the secondary sidebar on first activation
+ * 11. Watch for workspace folder changes
  */
 export async function activate(ctx: vscode.ExtensionContext): Promise<void> {
   console.log('[Phi] Activating...');
 
-  // Determine CWD — use first workspace folder, fall back to process.cwd()
+  // 1. Determine CWD — first workspace folder, fall back to process.cwd()
   const cwd =
     vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd();
+  AgentManager.setCwd(cwd);
 
-  // 1. Apply Phi-local provider environment before the Pi SDK boots
+  // 2. Commands first: the rest of this function awaits, and a keybinding bound
+  // to a command that is not registered yet does nothing.
+  registerCommands(ctx);
+
+  // 3. Apply Phi-local provider environment before the Pi SDK boots
   try {
     await EnvManager.initialize(ctx);
   } catch (err) {
@@ -35,7 +45,13 @@ export async function activate(ctx: vscode.ExtensionContext): Promise<void> {
     );
   }
 
-  // 2. Boot the Pi agent runtime
+  // 4. Webview + IPC before the Pi runtime: booting the Pi SDK (ModelRuntime,
+  // services, session resume) is slow enough that the view would stay blank
+  // meanwhile. This way the empty state paints first and step 7 fills it in.
+  PanelManager.initialize(ctx);
+  IpcBridge.initialize();
+
+  // 5. Boot the Pi agent runtime
   try {
     await AgentManager.initialize(cwd);
     console.log(`[Phi] Pi runtime ready. CWD: ${cwd}`);
@@ -46,26 +62,20 @@ export async function activate(ctx: vscode.ExtensionContext): Promise<void> {
     return;
   }
 
-  // 3. Initialize the webview panel factory (pass extensionUri for asset loading)
-  PanelManager.initialize(ctx);
-
-  // 4. Initialize IPC bridge IMMEDIATELY so it's ready when the webview opens
-  // (The sidebar view can open before any command is called)
-  IpcBridge.initialize();
-
-  // 5. Wire Pi SDK events → IpcBridge so they reach the webview
+  // 6. Wire Pi SDK events → IpcBridge so they reach the webview
   AgentManager.subscribe((event) => {
     IpcBridge.forwardPiEvent(event);
   });
 
-  // 6. Register all commands (phi.openChat, phi.askAboutSelection, etc.)
-  registerCommands(ctx);
+  // 7. The webview may already have synced while there was no runtime (empty
+  // state). Push the real state now that the resumed session exists.
+  IpcBridge.sendSync();
 
-  // 7. Register floating "Chat ⌘+" button on text selection
+  // 8. Register floating "Chat ⌘+" button on text selection
   const selectionButtonDisposables = EditorContext.registerSelectionButton();
   ctx.subscriptions.push(...selectionButtonDisposables);
 
-  // 8. Add a status bar button to quickly open Phi chat
+  // 9. Add a status bar button to quickly open Phi chat
   const statusBarItem = vscode.window.createStatusBarItem(
     vscode.StatusBarAlignment.Right,
     1000
@@ -76,7 +86,7 @@ export async function activate(ctx: vscode.ExtensionContext): Promise<void> {
   statusBarItem.show();
   ctx.subscriptions.push(statusBarItem);
 
-  // 9. On first activation, move Phi to the secondary (right) sidebar
+  // 10. On first activation, move Phi to the secondary (right) sidebar
   const hasMovedToRight = ctx.globalState.get<boolean>('phi.movedToSecondarySidebar');
   if (!hasMovedToRight) {
     ctx.globalState.update('phi.movedToSecondarySidebar', true);
@@ -101,7 +111,7 @@ export async function activate(ctx: vscode.ExtensionContext): Promise<void> {
     }, 1500);
   }
 
-  // 10. Watch for workspace folder changes (user adds/removes a folder)
+  // 11. Watch for workspace folder changes (user adds/removes a folder)
   ctx.subscriptions.push(
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       const newCwd =
