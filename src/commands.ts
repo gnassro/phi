@@ -415,24 +415,27 @@ export function registerCommands(ctx: vscode.ExtensionContext): void {
   // ── phi.newSession ────────────────────────────────────────────────────────
   // The one path for starting a conversation, whatever invoked it: the header
   // ⊕ button (through the `new_session` IPC message), the Cmd/Ctrl+N keybinding
-  // or VS Code's command palette. Like VS Code's native chat agent it does NOT
-  // ask for confirmation — the current conversation is saved anyway.
+  // or VS Code's command palette. Starts immediately when the composer is empty;
+  // when an unsent draft exists, asks whether to move it, discard it, or cancel.
   // The keybinding only fires while the webview has focus (phi.chatFocused),
   // so VS Code's "New File" shortcut keeps working everywhere else.
   ctx.subscriptions.push(
     vscode.commands.registerCommand('phi.newSession', async () => {
       try {
+        const decision = await IpcBridge.confirmUnsentDraft('new');
+        if (decision === 'cancel') return;
+
         // Announced by the host, so entry points that never touch the webview
         // get the same spinner as the header button.
         PanelManager.send({ type: 'session_loading', label: 'Starting a new chat…' });
         await AgentManager.newSession();
-        IpcBridge.sendSync();
+        IpcBridge.sendSync({ preserveDraft: decision === 'move' });
       } catch (err: any) {
         // A silent failure here is invisible when triggered by a keybinding.
         vscode.window.showErrorMessage(`[Phi] Could not start a new chat: ${err?.message ?? err}`);
         // The `session_loading` above is only cleared by a sync; without this
-        // the pane spins until the 15s watchdog fires.
-        IpcBridge.sendSync();
+        // the pane spins until the 15s watchdog fires. Keep any draft intact.
+        IpcBridge.sendSync({ preserveDraft: true });
       }
     })
   );

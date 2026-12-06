@@ -30,6 +30,7 @@ export async function activate(ctx: vscode.ExtensionContext): Promise<void> {
   // 1. Determine CWD — first workspace folder, fall back to process.cwd()
   const cwd =
     vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd();
+  AgentManager.setCwd(cwd);
 
   // 2. Commands first: the rest of this function awaits, and a keybinding bound
   // to a command that is not registered yet does nothing.

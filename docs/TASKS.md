@@ -89,6 +89,7 @@ This file tracks all tasks for the Phi project.
 - [x] Spinner is delayed for switches (a new chat shows it at once); a retry hint replaces it if the session never opens
 - [x] Action that fails in the webview surfaces an error message instead of nothing
 - [x] Switching and new chat no longer trigger a provider model refresh (network) — only auth changes do
+- [x] Native VS Code modal confirmation (`Move Draft` / `Discard Draft` / `Cancel`) when switching sessions or starting a new chat with an unsent composer draft
 
 #### Recent Sessions on the Empty State ✅
 - [x] Fix: the empty state never showed — a new Pi session always carries `model_change` entries, so counting entries is not a conversation test

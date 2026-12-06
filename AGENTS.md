@@ -224,6 +224,7 @@ Full specification: `docs/ipc-protocol.md`
 | `open_url` | Open a URL in the user's browser |
 | `open_file_picker` | Open native VS Code file picker to attach files |
 | `ui_focus` | Webview gained/lost focus (drives the `phi.chatFocused` context key) |
+| `ui_draft` | Webview composer has/cleared an unsent draft (drives native Move/Discard/Cancel modal on switch or new chat) |
 
 ### Extension Host → Webview
 

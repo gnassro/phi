@@ -106,14 +106,11 @@ const panels = new PanelsManager({
     showSessionLoading(`Opening ${sessionDisplayTitle(session)}…`);
   },
   onNewSession: () => {
-    // The host announces the loading state for every entry point, so nothing
-    // to show here.
+    // The host checks for unsent drafts and announces the loading state for
+    // every entry point, so nothing to reset or show here yet.
     VscodeIPC.send({ type: 'new_session' });
-    costMonitor.reset();
   },
-  onDraftBlocked: () => {
-    messageRenderer.renderSystemMessage('Send or clear your message before switching sessions.');
-  },
+  hasDraft: () => hasUnsentDraft(),
   onToggleCompletionSound: (enabled) => {
     completionSoundEnabled = enabled;
     if (enabled) unlockCompletionSound();
@@ -488,7 +485,10 @@ function handleSync(syncState) {
   state.reset();
   messageRenderer.clear();
   toolCardRenderer.clear();
-  chatInput.clear();
+  if (!syncState.preserveDraft) {
+    chatInput.clear();
+    attachmentManager.clearImages();
+  }
 
   costMonitor.reset();
   costMonitor.setCost(syncState.sessionStats?.cost ?? 0);
@@ -534,6 +534,7 @@ function handleSync(syncState) {
   state.setStreaming(syncState.isStreaming);
   showTypingIndicator(syncState.isStreaming, 'Thinking');
   updateUI();
+  updateSendButtonState();
   costMonitor.updateDisplay();
 }
 
@@ -831,12 +832,25 @@ function updateUI() {
   abortBtn.classList.toggle('hidden', !streaming);
 }
 
+function hasUnsentDraft() {
+  return chatInput.hasContent() || attachmentManager.hasPending();
+}
+
+let reportedDraft = false;
+function reportDraft(hasDraft) {
+  if (reportedDraft === hasDraft) return;
+  reportedDraft = hasDraft;
+  VscodeIPC.send({ type: 'ui_draft', hasDraft });
+}
+
 /**
  * Send button is disabled until there is something to send
  * (typed text, context chips or pending images).
  */
 function updateSendButtonState() {
-  sendBtn.disabled = !(chatInput.hasContent() || attachmentManager.hasPending());
+  const hasDraft = hasUnsentDraft();
+  sendBtn.disabled = !hasDraft;
+  reportDraft(hasDraft);
 }
 
 chatInput.onChange = updateSendButtonState;
@@ -855,8 +869,9 @@ function escapeHtml(text) {
 VscodeIPC.on('pi_event', (msg) => handlePiEvent(msg.event));
 VscodeIPC.on('sync', (msg) => handleSync(msg.state));
 VscodeIPC.on('session_loading', (msg) => {
-  // Only the host's new-chat path sends this, and it repaints the whole pane, so
-  // it shows at once instead of waiting for the switch delay.
+  // Sent by the host for new-chat and confirmed draft-bearing switches.
+  panels.closeHistory();
+  costMonitor.reset();
   showSessionLoading(msg.label || 'Loading…', 0);
 });
 VscodeIPC.on('sessions_list', (msg) => {
@@ -935,6 +950,7 @@ messageRenderer.renderWelcome();
 // leave `phi.chatFocused` unset and Cmd/Ctrl+N dead until the user clicks away
 // and back in.
 reportFocus(document.hasFocus());
+VscodeIPC.send({ type: 'ui_draft', hasDraft: hasUnsentDraft() });
 
 // If the view is already focused when we boot, put the caret in the input
 if (document.hasFocus()) focusChatInput();

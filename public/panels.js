@@ -5,16 +5,16 @@
  */
 import { VscodeIPC } from './vscode-ipc.js';
 import { ThinkingLevelPicker } from './thinking-level-picker.js';
-import { sessionFilePath } from './session-utils.js';
+import { sessionDisplayTitle, sessionFilePath } from './session-utils.js';
 
 export class PanelsManager {
-  constructor({ sidebar, chatInput, onSessionSelect, onNewSession, onToggleCompletionSound, onDraftBlocked }) {
+  constructor({ sidebar, chatInput, onSessionSelect, onNewSession, onToggleCompletionSound, hasDraft }) {
     this.sidebar = sidebar;
     this.chatInput = chatInput;
     this.onSessionSelect = onSessionSelect;
     this.onNewSession = onNewSession;
     this.onToggleCompletionSound = onToggleCompletionSound;
-    this.onDraftBlocked = onDraftBlocked;
+    this.hasDraft = hasDraft || (() => this.chatInput.hasContent());
     this.loadedSkills = [];
 
     // DOM refs - Settings
@@ -209,20 +209,22 @@ export class PanelsManager {
   isHistoryOpen() { return !this.historyPanel.classList.contains('hidden'); }
 
   handleSessionSelect(session) {
-    // Switching replays the session onto a cleared composer (handleSync calls
-    // chatInput.clear()), so a draft would be lost. The draft wins — and says
-    // so, otherwise a click looks broken. (Starting a new chat on purpose, via
-    // Cmd/Ctrl+N or ⊕, still discards the draft.)
-    if (this.chatInput.hasContent()) {
-      this.onDraftBlocked?.();
+    const sessionPath = sessionFilePath(session);
+    if (!sessionPath) return;
+
+    // When a draft exists, let the host show a native modal (Move / Discard /
+    // Cancel) before closing History or starting the loading state.
+    if (this.hasDraft()) {
+      VscodeIPC.send({
+        type: 'switch_session',
+        sessionPath,
+        sessionTitle: sessionDisplayTitle(session),
+      });
       return;
     }
 
-    const sessionPath = sessionFilePath(session);
     this.sidebar.setActive(sessionPath);
-    if (sessionPath) {
-      VscodeIPC.send({ type: 'switch_session', sessionPath });
-    }
+    VscodeIPC.send({ type: 'switch_session', sessionPath });
     this.closeHistory();
     this.onSessionSelect(session);
   }

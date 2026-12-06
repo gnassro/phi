@@ -22,7 +22,7 @@ type WebviewMessage =
   | { type: 'request_sync' }
   // Sessions
   | { type: 'get_sessions' }
-  | { type: 'switch_session'; sessionPath: string }
+  | { type: 'switch_session'; sessionPath: string; sessionTitle?: string }
   | { type: 'new_session' }
   | { type: 'delete_session'; sessionPath: string }
   // Model & Thinking
@@ -50,9 +50,38 @@ type WebviewMessage =
   // Misc
   | { type: 'open_url'; url: string }
   | { type: 'open_file_picker' }
-  | { type: 'ui_focus'; focused: boolean };
+  | { type: 'ui_focus'; focused: boolean }
+  | { type: 'ui_draft'; hasDraft: boolean };
 
 let initialized = false;
+let hasUnsentDraft = false;
+
+export type DraftDecision = 'proceed' | 'move' | 'cancel';
+
+/**
+ * If the webview composer currently has an unsent draft (text, context pills,
+ * or pending attachments), prompt with a native VS Code modal so the user can
+ * move the draft to the target session, discard it, or cancel.
+ */
+export async function confirmUnsentDraft(action: 'switch' | 'new'): Promise<DraftDecision> {
+  if (!hasUnsentDraft) return 'proceed';
+
+  const message =
+    action === 'new'
+      ? 'You have an unsent draft in the composer. Move it to the new chat or discard it?'
+      : 'You have an unsent draft in the composer. Move it to the selected session or discard it?';
+
+  const choice = await vscode.window.showWarningMessage(
+    message,
+    { modal: true },
+    'Move Draft',
+    'Discard Draft'
+  );
+
+  if (choice === 'Move Draft') return 'move';
+  if (choice === 'Discard Draft') return 'proceed';
+  return 'cancel';
+}
 
 /**
  * Initialize IpcBridge. Safe to call multiple times — only the first call has effect.
@@ -71,7 +100,8 @@ export function initialize(): void {
       vscode.window.showErrorMessage(`[Phi] ${message}`);
       // Actions announce a loading state (e.g. a session switch); the failure
       // path has no sync of its own, so the pane would spin until the watchdog.
-      sendSync();
+      // Preserve any composer draft so an error never wipes typed text.
+      sendSync({ preserveDraft: true });
     });
   });
 
@@ -111,6 +141,10 @@ async function handleWebviewMessage(message: WebviewMessage): Promise<void> {
       void vscode.commands.executeCommand('setContext', 'phi.chatFocused', message.focused === true);
       break;
 
+    case 'ui_draft':
+      hasUnsentDraft = message.hasDraft === true;
+      break;
+
     // ── Sessions ──
     case 'get_sessions': {
       const sessions = await AgentManager.getSessionSummaries();
@@ -118,10 +152,22 @@ async function handleWebviewMessage(message: WebviewMessage): Promise<void> {
       break;
     }
 
-    case 'switch_session':
+    case 'switch_session': {
+      const hadDraft = hasUnsentDraft;
+      const decision = await confirmUnsentDraft('switch');
+      if (decision === 'cancel') break;
+      if (hadDraft) {
+        // When a draft existed, the webview waited for confirmation before
+        // closing History or showing the loading state.
+        PanelManager.send({
+          type: 'session_loading',
+          label: `Opening ${message.sessionTitle || 'session'}…`,
+        });
+      }
       await AgentManager.switchSession(message.sessionPath);
-      sendSync();
+      sendSync({ preserveDraft: decision === 'move' });
       break;
+    }
 
     case 'new_session':
       // Routed through the command so every entry point shares one code path
@@ -334,7 +380,7 @@ export function forwardPiEvent(event: AgentSessionEvent): void {
 /**
  * Build and send a full state snapshot to the webview.
  */
-export function sendSync(): void {
+export function sendSync(options?: { preserveDraft?: boolean }): void {
   const entries = AgentManager.getHistoryEntries();
 
   const state = AgentManager.getState();
@@ -353,6 +399,7 @@ export function sendSync(): void {
       availableThinkingLevels: state?.availableThinkingLevels ?? [],
       sessionStats: sessionStats ?? null,
       skills,
+      preserveDraft: options?.preserveDraft === true,
     },
   });
 }
