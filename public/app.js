@@ -5,6 +5,7 @@
  * All communication via VscodeIPC (VS Code message passing).
  */
 import { VscodeIPC } from './vscode-ipc.js';
+import { escapeHtml } from './html-utils.js';
 import { ChatInput } from './chat-input.js';
 import { MessageRenderer } from './message-renderer.js';
 import { ToolCardRenderer } from './tool-card.js';
@@ -15,6 +16,7 @@ import { EXTENSION_VERSION, EXTENSION_VERSION_WITH_BUILD, PI_SDK_VERSION } from 
 
 // Modules extracted from app.js
 import { AttachmentManager } from './attachment-manager.js';
+import { FileMentionPicker } from './file-mention.js';
 import { ModelPicker } from './model-picker.js';
 import { ThinkingLevelPicker } from './thinking-level-picker.js';
 import { CostMonitor } from './cost-monitor.js';
@@ -38,6 +40,7 @@ const chatInput = new ChatInput('message-input', 'chat-form', (text) => {
 // ─── Module instances ─────────────────────────────────────────────────────────
 
 const attachmentManager = new AttachmentManager(chatInput);
+const fileMention = new FileMentionPicker(chatInput, 'file-mention-menu');
 const modelPicker = new ModelPicker();
 const thinkingLevelPicker = new ThinkingLevelPicker('thinking-dropdown');
 const costMonitor = new CostMonitor();
@@ -241,6 +244,7 @@ function sendMessage(text) {
   let message = typeof text === 'string' ? text : chatInput.getText();
   if (!message && !attachmentManager.hasPending()) return;
   chatInput.clear();
+  fileMention.close();
 
   const cmd = { type: 'prompt', message };
   if (attachmentManager.hasPending()) {
@@ -489,6 +493,7 @@ function handleSync(syncState) {
     chatInput.clear();
     attachmentManager.clearImages();
   }
+  fileMention.close();
 
   costMonitor.reset();
   costMonitor.setCost(syncState.sessionStats?.cost ?? 0);
@@ -795,6 +800,7 @@ document.addEventListener('keydown', (e) => {
     if (panels.tryCloseTopmost()) return;
     if (treePanel.isOpen()) { treePanel.close(); return; }
     if (commandPalette.isOpen()) { commandPalette.close(); return; }
+    if (fileMention.isOpen()) { fileMention.close(); return; }
     if (modelPicker.isOpen()) { modelPicker.close(); return; }
     if (thinkingLevelPicker.isOpen()) { thinkingLevelPicker.close(); return; }
     if (state.isStreaming) {
@@ -856,12 +862,6 @@ function updateSendButtonState() {
 chatInput.onChange = updateSendButtonState;
 attachmentManager.onChange = updateSendButtonState;
 
-function escapeHtml(text) {
-  const div = document.createElement('div');
-  div.textContent = text || '';
-  return div.innerHTML;
-}
-
 // ═══════════════════════════════════════
 // IPC routing
 // ═══════════════════════════════════════
@@ -878,6 +878,7 @@ VscodeIPC.on('sessions_list', (msg) => {
   sidebar.setSessions(msg.sessions || []);
   renderWelcomeRecent();
 });
+VscodeIPC.on('project_files', (msg) => fileMention.handleFilesResponse(msg.files));
 VscodeIPC.on('add_context', (msg) => {
   if (msg.context) chatInput.insertContextRef(msg.context);
 });

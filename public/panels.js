@@ -4,6 +4,7 @@
  * Manages Settings, About, Accounts, History, and Skills panels.
  */
 import { VscodeIPC } from './vscode-ipc.js';
+import { escapeAttr, escapeHtml } from './html-utils.js';
 import { ThinkingLevelPicker } from './thinking-level-picker.js';
 import { sessionDisplayTitle, sessionFilePath } from './session-utils.js';
 
@@ -343,10 +344,10 @@ export class PanelsManager {
 
       card.innerHTML = `
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-          <strong style="color: var(--vscode-symbolIcon-functionForeground); font-size: 13px;">${this._escapeHtml(skill.name)}</strong>
-          <code class="skill-command-btn" data-skill="${this._escapeHtml(skill.name)}" style="font-size: 10px; opacity: 0.7; cursor: pointer;">/skill:${this._escapeHtml(skill.name)}</code>
+          <strong style="color: var(--vscode-symbolIcon-functionForeground); font-size: 13px;">${escapeHtml(skill.name)}</strong>
+          <code class="skill-command-btn" data-skill="${escapeAttr(skill.name)}" style="font-size: 10px; opacity: 0.7; cursor: pointer;">/skill:${escapeHtml(skill.name)}</code>
         </div>
-        <div style="font-size: 11px; opacity: 0.8; line-height: 1.4;">${this._escapeHtml(skill.description)}</div>
+        <div style="font-size: 11px; opacity: 0.8; line-height: 1.4;">${escapeHtml(skill.description)}</div>
       `;
 
       this.skillsList.appendChild(card);
@@ -363,11 +364,5 @@ export class PanelsManager {
 
     // Notify external listeners (command palette, autocomplete)
     if (this.onSkillsUpdate) this.onSkillsUpdate(this.loadedSkills);
-  }
-
-  _escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text || '';
-    return div.innerHTML;
   }
 }

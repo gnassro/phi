@@ -47,6 +47,8 @@ type WebviewMessage =
   | { type: 'set_label'; entryId: string; label: string }
   // Skills
   | { type: 'get_skills' }
+  // Files
+  | { type: 'get_project_files' }
   // Misc
   | { type: 'open_url'; url: string }
   | { type: 'open_file_picker' }
@@ -270,6 +272,14 @@ async function handleWebviewMessage(message: WebviewMessage): Promise<void> {
     case 'get_skills': {
       const skills = AgentManager.getSkills();
       PanelManager.send({ type: 'skills_data', skills });
+      break;
+    }
+
+    // ── Files ──
+    // Feeds the "@" picker in the composer with every file and directory of the project.
+    case 'get_project_files': {
+      const files = await EditorContext.listProjectFiles();
+      PanelManager.send({ type: 'project_files', files });
       break;
     }
 

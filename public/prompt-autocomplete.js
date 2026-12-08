@@ -27,7 +27,7 @@ export class PromptAutocomplete {
   _reset() {
     this.items = [];
     this.index = -1;
-    this.chatInput.setCommandsListActive(false);
+    this.chatInput.setSuggestionsActive('palette', false);
   }
 
   _update() {
@@ -51,7 +51,7 @@ export class PromptAutocomplete {
     this.items = suggestions;
     this.index = 0;
     this.palette.showSuggestions(suggestions, this.index);
-    this.chatInput.setCommandsListActive(true);
+    this.chatInput.setSuggestionsActive('palette', true);
   }
 
   _execute(index) {

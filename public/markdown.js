@@ -7,6 +7,7 @@
 
 import { getLanguageLabel, highlightRenderedCodeBlocks } from './syntax-highlighter.js';
 import { icons } from './icons.js';
+import { escapeAttr, escapeHtml } from './html-utils.js';
 
 export function renderMarkdown(text, options = {}) {
   if (!text) return '';
@@ -74,7 +75,7 @@ export function renderMarkdown(text, options = {}) {
       const block = codeBlocks[parseInt(codeMatch[1])];
       const shouldHighlight = options.highlightCodeBlocks !== false;
       const langLabel = getLanguageLabel(block.languageInfo);
-      const highlightAttrs = shouldHighlight ? ` data-language="${escapeHtml(block.languageInfo || '')}"` : '';
+      const highlightAttrs = shouldHighlight ? ` data-language="${escapeAttr(block.languageInfo || '')}"` : '';
       html += `<div class="code-block-wrapper"${highlightAttrs}>`;
       html += `<div class="code-block-header"><span>${escapeHtml(langLabel)}</span><button class="copy-btn" type="button">Copy</button></div>`;
       html += `<pre><code>${escapeHtml(block.code)}</code></pre></div>`;
@@ -98,7 +99,7 @@ export function renderMarkdown(text, options = {}) {
           const block = codeBlocks[parseInt(partMatch[1])];
           const shouldHighlight = options.highlightCodeBlocks !== false;
           const langLabel = getLanguageLabel(block.languageInfo);
-          const highlightAttrs = shouldHighlight ? ` data-language="${escapeHtml(block.languageInfo || '')}"` : '';
+          const highlightAttrs = shouldHighlight ? ` data-language="${escapeAttr(block.languageInfo || '')}"` : '';
           html += `<div class="code-block-wrapper"${highlightAttrs}>`;
           html += `<div class="code-block-header"><span>${escapeHtml(langLabel)}</span><button class="copy-btn" type="button">Copy</button></div>`;
           html += `<pre><code>${escapeHtml(block.code)}</code></pre></div>`;
@@ -277,7 +278,7 @@ export function renderUserMarkdown(text) {
       const lineRange = pathMatch[2] && pathMatch[3] ? `:${pathMatch[2]}-${pathMatch[3]}` : '';
       const label = escapeHtml(fileName + lineRange);
       codeSpans.push(
-        `<code class="context-ref-inline" title="${escapeHtml(code)}">` +
+        `<code class="context-ref-inline" title="${escapeAttr(code)}">` +
         `${icons.document()}${label}</code>`
       );
     } else {
@@ -322,7 +323,7 @@ function renderInline(text) {
       const lineRange = pathMatch[2] && pathMatch[3] ? `:${pathMatch[2]}-${pathMatch[3]}` : '';
       const label = escapeHtml(fileName + lineRange);
       codeSpans.push(
-        `<code class="context-ref-inline" title="${escapeHtml(code)}">` +
+        `<code class="context-ref-inline" title="${escapeAttr(code)}">` +
         `${icons.document()}${label}</code>`
       );
     } else {
@@ -361,14 +362,6 @@ function renderInline(text) {
 }
 
 export { highlightRenderedCodeBlocks };
-
-function escapeHtml(text) {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 installCodeBlockCopyHandler();
 

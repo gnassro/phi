@@ -80,6 +80,7 @@ phi/
 │   ├── icons.js                  ← All webview SVG markup (single source)
 │   ├── dropdown-utils.js         ← Keeps open dropdown menus inside the viewport
 │   ├── tooltip-utils.js          ← Keeps CSS tooltips inside the viewport
+│   ├── html-utils.js             ← The single HTML escaper (escapeHtml / escapeAttr)
 │   ├── chat-input.js             ← ContentEditable rich-text input
 │   ├── message-renderer.js       ← Chat messages, welcome screen and loading state
 │   ├── tool-card.js              ← Tool execution cards: bash, edit, read, write
@@ -87,6 +88,8 @@ phi/
 │   ├── session-sidebar.js        ← Session history panel
 │   ├── session-utils.js          ← Session metadata for the history and recent lists
 │   ├── attachment-manager.js      ← File attachments: image paste, file picker, previews
+│   ├── picker-menu.js             ← Shared dropdown list (rows, highlight, keyboard)
+│   ├── file-mention.js            ← "@" file picker in the composer
 │   ├── model-picker.js            ← Model dropdown, search, selection
 │   ├── thinking-level-picker.js   ← Thinking level dropdown, selection
 │   ├── cost-monitor.js           ← Cost/token display, context visualization
@@ -164,6 +167,7 @@ phi/
 │  │  icons.js             ← All webview SVG markup           │   │
 │  │  dropdown-utils.js    ← Dropdown viewport clamping       │   │
 │  │  tooltip-utils.js     ← Tooltip viewport clamping        │   │
+│  │  html-utils.js        ← The single HTML escaper          │   │
 │  │  chat-input.js        ← ContentEditable input            │   │
 │  │  message-renderer.js  ← Messages, welcome, loading       │   │
 │  │  tool-card.js         ← Tool execution cards             │   │
@@ -171,6 +175,8 @@ phi/
 │  │  session-sidebar.js   ← Session history panel            │   │
 │  │  session-utils.js     ← Session metadata for lists       │   │
 │  │  attachment-manager.js ← File attachments (images + files)  │   │
+│  │  picker-menu.js      ← Dropdown rows + keyboard nav         │   │
+│  │  file-mention.js     ← "@" file picker in the composer     │   │
 │  │  model-picker.js ← Model dropdown + selection            │   │
 │  │  thinking-level-picker.js ← Thinking level dropdown      │   │
 │  │  cost-monitor.js      ← Cost/token/context viz           │   │
@@ -221,6 +227,7 @@ Full specification: `docs/ipc-protocol.md`
 | `navigate_tree` | Navigate to a tree node (with optional branch summary) |
 | `set_label` | Set or clear a label on a tree entry |
 | `get_skills` | Fetch loaded skills list |
+| `get_project_files` | Fetch every file of the project for the `@` picker |
 | `open_url` | Open a URL in the user's browser |
 | `open_file_picker` | Open native VS Code file picker to attach files |
 | `ui_focus` | Webview gained/lost focus (drives the `phi.chatFocused` context key) |
@@ -244,6 +251,7 @@ Full specification: `docs/ipc-protocol.md`
 | `navigate_result` | Result of tree navigation (success/cancelled) |
 | `open_tree` | Signal webview to open the tree panel |
 | `skills_data` | Array of loaded skills with name and description |
+| `project_files` | Workspace-relative path of every project file (for the `@` picker) |
 | `add_image_attachment` | Base64 image data from file picker for preview rendering |
 
 ---
@@ -371,6 +379,18 @@ Full reference: `docs/pi-sdk.md`
 32. **Register commands synchronously, before anything in `activate()` awaits.** A keybinding whose command is not registered does nothing, so `registerCommands(ctx)` is the first statement — before `EnvManager.initialize()`, `PanelManager.initialize()`, `IpcBridge.initialize()` and the awaited Pi runtime boot. The window *before* that cannot be closed: until the extension host reports our manifest, nothing declared under the `contributes` key exists yet, so `Cmd/Ctrl+N` belongs to VS Code's "New File". VS Code's own chat swallows that key only because it is core, not an extension. Keep `activationEvents` as `["onStartupFinished"]`: `onView:phi.chatView` is generated from `contributes.views` and appended to the trigger set (a set of independent events — whichever fires first), so the panel still activates on layout restore, earlier than `startupFinished`; listing it by hand is redundant and warns. Do not switch to `["*"]`: it does not help and makes `vsce` warn about startup cost.
 
 33. **Session switch/create must not refresh provider auth.** `reconcileModelAfterAuthChange()` defaults to `{ refresh: true }`, which hits the network for dynamic providers. Auth has not changed when the user switches or creates a session, so pass `{ refresh: false }` there — `runtime.switchSession()` already costs a session-file read plus a services rebuild. Only login/logout/API-key mutations (and startup) should refresh.
+
+34. **Dropdown option lists are `PickerMenu`.** The model picker, the thinking-level picker and the `@` file picker share one row renderer and one keyboard handler (`public/picker-menu.js`); a new option list renders its rows through it instead of rebuilding the markup. Filtering stays with the owner — the menu only builds rows and moves the highlight.
+
+35. **Overlays inside the composer own Enter through `chatInput.setSuggestionsActive(owner, true)`.** `ChatInput` keeps a set of owners, so the `/` palette closing cannot re-enable Enter-to-send while the `@` picker is still on screen (and vice versa). Never toggle a single shared boolean.
+
+36. **`@` mention detection looks at the caret, not at `textContent` alone.** The query is the plain text between the last `@` before the caret and the caret; it ends at a space or a line break (`br` / new block — `textContent` has no character for either), when the `@` is deleted, or when the `@` sits inside a `.context-ref` chip. Skipping the chip check makes backspacing next to a chip re-open the picker whenever the file path itself contains an `@` (e.g. `src/@types/foo.d.ts`), because the chip's own text then looks like a query.
+
+37. **Tooltips inside a scrolling box use `data-tooltip-float`.** The `has-tooltip` `::after` is clipped by the scrolling ancestor (e.g. `#message-input`) and adds scroll bars to it; `tooltip-utils.js` places a `position: fixed` element for those triggers instead.
+
+38. **`findFiles` does not read `.gitignore`.** For "every project file" use `git ls-files -z --cached --others --exclude-standard` in the workspace root (fast, honours ignore rules, includes untracked non-ignored files) and fall back to `vscode.workspace.findFiles` when git cannot answer. `findFiles2` with `useIgnoreFiles` is proposed-only and cannot be used on stable VS Code. Subtract `git ls-files -d` so files deleted but not staged yet are not offered.
+
+39. **HTML escaping has exactly one home: `public/html-utils.js`.** `escapeHtml()` for text between tags, `escapeAttr()` for text inside a double-quoted attribute value. Never re-add a local `escapeHtml`/`_esc` helper: the copies drifted (only some escaped `"`), which is why session titles and skill names could break their own attributes.
 
 ---
 

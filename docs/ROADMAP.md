@@ -29,6 +29,8 @@ Auto-incrementing build numbers are injected into generated version modules and 
 
 Added Skills integration: Phi now fully supports Pi SDK skills. A dedicated "Skills" panel has been added to the header overlay, and typing `/` in the chat input instantly triggers an interactive slash-command autocomplete to quickly inject `/skill:name` templates.
 
+Added `@` file mentions in the composer: typing `@` lists every project file and directory, the text after the `@` filters it, ↑/↓ navigate, `Enter` or `Tab` picks (never sending the message), and the pick becomes the same context chip the Attach file button inserts. The composer option lists (model, thinking level, file mentions) now share a single dropdown implementation.
+
 ---
 
 ## Milestone 1 — Working Extension ✅

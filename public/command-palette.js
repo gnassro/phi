@@ -6,6 +6,7 @@
  *  - typing "/" in the composer: filtered list + click-through overlay (the composer
  *    keeps the focus, so the user can carry on typing).
  */
+import { escapeHtml } from './html-utils.js';
 
 export class CommandPalette {
   constructor({ chatInput, onCompact, onSessionStats, onOpenTree, onExpandAllTools, onCollapseAllTools }) {
@@ -79,7 +80,7 @@ export class CommandPalette {
       const el = document.createElement('div');
       el.className = `command-item${i === activeIndex ? ' selected' : ''}`;
       const label = String(cmd.label).startsWith('/') ? cmd.label : `/${cmd.label}`;
-      el.innerHTML = `<div class="command-icon">${cmd.icon}</div><div><div class="command-label">${this._esc(label)}</div><div class="command-desc">${this._esc(cmd.desc)}</div></div>`;
+      el.innerHTML = `<div class="command-icon">${cmd.icon}</div><div><div class="command-label">${escapeHtml(label)}</div><div class="command-desc">${escapeHtml(cmd.desc)}</div></div>`;
       el.addEventListener('click', () => onSelect(cmd, i));
       this.list.appendChild(el);
     });
@@ -109,12 +110,6 @@ export class CommandPalette {
 
   _scrollActiveIntoView() {
     this.list.querySelector('.command-item.selected')?.scrollIntoView({ block: 'nearest' });
-  }
-
-  _esc(text) {
-    const div = document.createElement('div');
-    div.textContent = text || '';
-    return div.innerHTML;
   }
 
   /** Opened by the command button: full list, blocking dimming overlay, no highlighting. */

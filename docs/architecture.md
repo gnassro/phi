@@ -33,12 +33,15 @@ Phi is a VS Code extension. It has two runtime environments that are completely 
 │  │  public/icons.js                │                             │
 │  │  public/dropdown-utils.js       │                             │
 │  │  public/tooltip-utils.js        │                             │
+│  │  public/html-utils.js           │                             │
 │  │  public/chat-input.js           │                             │
 │  │  public/message-renderer.js     │                             │
 │  │  public/tool-card.js            │                             │
 │  │  public/state.js                │                             │
 │  │  public/session-sidebar.js      │                             │
 │  │  public/session-utils.js        │                             │
+│  │  public/picker-menu.js          │                             │
+│  │  public/file-mention.js         │                             │
 │  │  public/thinking-level-picker.js│                             │
 │  │  public/markdown.js             │                             │
 │  │  public/syntax-highlighter.js   │                             │
@@ -128,6 +131,7 @@ Responsibilities:
 - `getActiveFileContext()` — returns current file path + full content
 - `getSelectionContext()` — returns selected text + file + line range
 - `getDiagnosticsContext()` — returns all errors/warnings in workspace
+- `listProjectFiles()` — returns the workspace files and their directories for the `@` picker, skipping what `.gitignore` excludes.
 - `watchSelection(callback)` — fires callback when user changes selection
 - `watchDiagnostics(callback)` — fires callback when errors change
 
@@ -178,11 +182,14 @@ Slim orchestrator (~430 lines):
 - `VscodeIPC.on('type', handler)` receives messages from extension host
 - On load: sends `request_sync` to get current state
 - Handles `pi_event` messages from extension host
-- Delegates to extracted modules: `AttachmentManager`, `ModelPicker`, `ThinkingLevelPicker`, `CostMonitor`, `CommandPalette`, `TreePanel`, `PromptAutocomplete`, `Panels`
+- Delegates to extracted modules: `AttachmentManager`, `ModelPicker`, `ThinkingLevelPicker`, `CostMonitor`, `CommandPalette`, `TreePanel`, `PromptAutocomplete`, `FileMentionPicker`, `Panels`
 - The model/thinking group lives in the input footer, left-aligned, at any sidebar width (context usage stays on the right)
 
 ### `public/icons.js`
 Single source of the webview SVG markup: `icons.plus()`, `icons.send(20)`, `icons.robot({ className: 'selector-icon' })`, `icons.donut(pct)`… Every drawing uses `currentColor`, so VS Code theming keeps working. Only `size`/`className` (and `pct` for the donut) are parameters; ids, `type`, `aria-label`, `data-tooltip` and any layout styling stay with the markup/CSS that owns them. `panel-manager.ts` imports it as well (typed by `src/icons.d.ts`) so the host and the webview cannot drift apart.
+
+### `public/html-utils.js`
+The single HTML escaper used by every module that builds markup: `escapeHtml()` for text between tags, `escapeAttr()` for text inside a double-quoted attribute value. Keeping one implementation stops the escaping rules from drifting per feature.
 
 ### `public/dropdown-utils.js`
 `clampMenuToViewport(menu)` nudges an open dropdown menu back inside the webview with a
@@ -193,11 +200,19 @@ Both `*-utils.js` modules export plain functions and own no DOM.
 ### `public/tooltip-utils.js`
 `initializeTooltipPlacement()` (called once from `app.js`) listens for `mouseover` on `.has-tooltip[data-tooltip]`, measures the rendered `::after` (width + padding + border) and sets `--tooltip-shift` so the centred tooltip is nudged back inside the webview when its trigger sits at an edge. It re-measures only when the trigger or the viewport width changes, and never alters layout.
 
+The same handler drives the floating variant (`data-tooltip-float`): triggers inside a scrolling box — the file chips in the message input — get a single `position: fixed` element placed above them, because an `::after` would be clipped by the input's `overflow` and would add scroll bars to it.
+
 ### `public/prompt-autocomplete.js`
 Owns the slash-command (`/`) behaviour of the composer: it filters `CommandPalette.commands` by the typed query and handles arrows/Enter/Escape. The rows are rendered by `CommandPalette.showSuggestions()` / `setActive()`, so there is a single command palette instead of a second popup. `CommandPalette.onOpen` / `onClose` keep its filtered state (and the `ChatInput` Enter guard) in sync whichever way the modal opens or closes.
 
 ### `public/thinking-level-picker.js`
 Manages the thinking-level dropdown used in the composer footer and the Settings panel. Lists the levels supported by the active model, handles direct selection, and automatically disables itself when the model only supports `off`.
+
+### `public/picker-menu.js`
+The option list behind the three dropdowns (model, thinking level, `@` files): it builds the rows, owns the highlight, wraps ↑/↓, selects on Enter and closes on Escape, then clamps the open menu inside the webview. Owners pass their options in (`{ label | labelHtml, meta, active, onSelect }`) and keep their own filtering, so there is one list implementation instead of three. The menu element lives in the webview HTML (`panel-manager.ts`), which lets the same class serve both the button-anchored pickers and the composer-anchored file picker.
+
+### `public/file-mention.js`
+The `@` file picker in the composer. Typing `@` opens the picker with the project files **and directories** (fetched from `get_project_files`, directories ending in `/` and drawn with a directory glyph like files are with a document one, capped at 8 rows); the word after the first `@` is the filter (a further `@` is query text, not a restart), because the menu has no search field. Rows are ordered exactly like Pi's own `@` completion (`CombinedAutocompleteProvider.scoreEntry`): file name equal to the query (100), name starting with it (80), name containing it (50), rest of the path containing it (30), +10 for directories; ties to the shallower path, then the shorter path, then alphabetical. The mention is tracked from the caret, so it stays open while text is deleted after the `@` and closes when the `@` itself is gone, a space or a line break ends the token, or nothing matches the query (the list is hidden instead of showing an empty one). Picking a file (click or Enter — Enter never sends the message) replaces `@query` with the same context chip the Attach file button inserts (the `@` does not survive selection), and the chip carries the full path as a floating tooltip. The rows show the file name on the left and the full path on the right, clipped from the start when the sidebar is narrow.
 
 ### `public/markdown.js`
 Renders assistant/user markdown into webview HTML. Fenced code blocks are routed through `syntax-highlighter.js`, then rendered with local copy buttons that use delegated `addEventListener` handlers instead of inline event attributes.
