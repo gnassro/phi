@@ -16,10 +16,11 @@ import { icons } from './icons.js';
 import { escapeAttr, escapeHtml } from './html-utils.js';
 
 /**
- * Rows rendered at once, out of the whole project. The order is Pi's (see `_filter`), so
- * without a query it reads as shallow-first (root entries) rather than purely alphabetical.
+ * Rows rendered per batch in the scrollable dropdown. The first batch renders immediately
+ * on every keystroke so large repos stay instant; scrolling or arrowing near the bottom
+ * appends the next batch until all matches are shown.
  */
-const MAX_RESULTS = 8;
+const PAGE_SIZE = 50;
 
 /**
  * Re-read the file list at most this often. The list is a full copy of the project, so
@@ -43,6 +44,7 @@ export class FileMentionPicker {
     this.chatInput = chatInput;
     this.menu = new PickerMenu(document.getElementById(menuId), {
       onRequestClose: () => this.close(),
+      onLoadMore: () => this._loadMore(),
     });
 
     /**
@@ -51,8 +53,11 @@ export class FileMentionPicker {
      */
     this.entries = null;
     this.filesAt = 0;
-    /** Rows currently in the menu, so a refresh with the same rows does not re-render */
-    this.renderedPaths = null;
+    /** Sorted matches for the current query, rendered progressively in PAGE_SIZE batches */
+    this.allMatches = [];
+    this.renderedCount = 0;
+    /** Signature of the current rendered list, so an unchanged refresh keeps scroll/highlight */
+    this.renderedSignature = null;
     /** Text offsets of the "@query" being typed, or null when there is none */
     this.range = null;
     this.query = '';
@@ -81,7 +86,9 @@ export class FileMentionPicker {
     this.menu.close();
     this.range = null;
     this.query = '';
-    this.renderedPaths = null;
+    this.allMatches = [];
+    this.renderedCount = 0;
+    this.renderedSignature = null;
     this.chatInput.setSuggestionsActive('file-mention', false);
   }
 
@@ -221,41 +228,64 @@ export class FileMentionPicker {
 
     const matches = this._filter(this.query);
     if (!matches.length) {
-      this.renderedPaths = null;
+      this.allMatches = [];
+      this.renderedCount = 0;
+      this.renderedSignature = null;
       return false;
     }
 
-    // A background refresh can land with the same rows still on screen; re-rendering them
-    // would throw the keyboard highlight back to the first one.
-    const paths = matches.map(entry => entry.raw);
-    const unchanged = paths.length === this.renderedPaths?.length &&
-      paths.every((path, index) => path === this.renderedPaths[index]);
-    if (unchanged) return true;
-    this.renderedPaths = paths;
+    // A background refresh can land with the same matches still on screen; re-rendering them
+    // would reset the scroll position and throw the keyboard highlight back to the top.
+    const signature = `${matches.length}|` + matches
+      .slice(0, PAGE_SIZE)
+      .map(entry => `${entry.raw}:${this._canDrillInto(entry) ? 1 : 0}`)
+      .join('\0');
+    if (signature === this.renderedSignature) return true;
 
-    const items = matches.map(entry => ({
-      // Same glyph as the chip it will insert; a directory keeps the trailing slash
-      labelHtml: `${entry.isDir ? icons.folder(11) : icons.document(11)}${escapeHtml(entry.name)}${entry.isDir ? '/' : ''}`,
-      meta: entry.isDir ? `${entry.path}/` : entry.path,
-      onSelect: () => this._select(entry),
-    }));
-
-    this.menu.setItems(items);
+    this.renderedSignature = signature;
+    this.allMatches = matches;
+    this.renderedCount = Math.min(PAGE_SIZE, matches.length);
+    this.menu.setItems(this._toMenuItems(matches.slice(0, this.renderedCount)));
     return true;
   }
 
+  /** Append the next batch of matches as the user scrolls or arrows near the bottom. */
+  _loadMore() {
+    if (this.renderedCount >= this.allMatches.length) return;
+    const nextEnd = Math.min(this.renderedCount + PAGE_SIZE, this.allMatches.length);
+    const batch = this.allMatches.slice(this.renderedCount, nextEnd);
+    this.renderedCount = nextEnd;
+    this.menu.appendItems(this._toMenuItems(batch));
+  }
+
+  _toMenuItems(entries) {
+    return entries.map(entry => {
+      const canDrill = this._canDrillInto(entry);
+      return {
+        // Same glyph as the chip it will insert; a directory keeps the trailing slash
+        labelHtml: `${entry.isDir ? icons.folder(11) : icons.document(11)}${escapeHtml(entry.name)}${entry.isDir ? '/' : ''}`,
+        meta: entry.isDir ? `${entry.path}/` : entry.path,
+        onSelect: () => this._select(entry),
+        onDrillIn: canDrill ? () => this._drillInto(entry) : null,
+        action: canDrill ? {
+          html: icons.chevronRight(11),
+          label: `Open ${entry.name}`,
+          tooltip: 'Open folder (Tab / →)',
+          onClick: () => this._drillInto(entry),
+        } : null,
+      };
+    });
+  }
+
   /**
-   * The rows matching the query, ordered the way Pi's own "@" completion orders them
+   * All rows matching the query, ordered the way Pi's own "@" completion orders them
    * (`CombinedAutocompleteProvider.scoreEntry` in the SDK): a file name matching exactly,
    * then starting with the query, then containing it, then the rest of the path; ties go
    * to the shallower path, then the shorter one, then alphabetical.
-   *
-   * Only the best `MAX_RESULTS` are kept, so a one-letter query on a large project never
-   * sorts thousands of paths on a keystroke.
    */
   _filter(query) {
     const needle = query.toLowerCase();
-    const best = [];
+    const matches = [];
 
     for (const entry of this.entries) {
       // Without a query every entry scores the same, which is what Pi does: the order is
@@ -271,18 +301,25 @@ export class FileMentionPicker {
       }
 
       entry.score = score;
-      let at = best.length;
-      while (at > 0 && compareScores(entry, best[at - 1]) < 0) at--;
-      if (at >= MAX_RESULTS) continue;
-
-      best.splice(at, 0, entry);
-      if (best.length > MAX_RESULTS) best.pop();
+      matches.push(entry);
     }
 
-    return best;
+    matches.sort(compareScores);
+    return matches;
   }
 
   // ── Selection ──────────────────────────────────────────────────────────────
+
+  /** True when the entry is a directory we are not already drilled into. */
+  _canDrillInto(entry) {
+    return entry.isDir && this.query.toLowerCase() !== entry.lowerRaw;
+  }
+
+  /** Replace "@query" with "@dir/" as plain text so the picker stays open inside the folder. */
+  _drillInto(entry) {
+    if (!this.range) return;
+    this.chatInput.replaceTextRange(this.range.start, this.range.end, escapeHtml(`@${entry.path}/`));
+  }
 
   /** Swap the typed "@query" for the context chip carrying the file or directory. */
   _select(entry) {
@@ -305,12 +342,24 @@ export class FileMentionPicker {
   _handleKeydown(e) {
     if (!this.menu.isOpen()) return;
 
-    // Tab picks the highlighted row, exactly like Enter: the list offers no other tab
-    // stop, and letting it move the focus would leave the menu open behind the caret.
+    const active = this.menu.getActiveItem();
+
+    // Tab drills into a highlighted directory (keeps picker open inside "@dir/"),
+    // or picks the highlighted file / already-entered directory.
     if (e.key === 'Tab') {
       e.preventDefault();
       e.stopPropagation();
-      this.menu.selectActive();
+      if (active?.onDrillIn) active.onDrillIn();
+      else this.menu.selectActive();
+      return;
+    }
+
+    // → at the end of "@query" drills into a highlighted directory without moving away
+    if (e.key === 'ArrowRight' && active?.onDrillIn && this.range &&
+        this.chatInput.getCaretOffset() === this.range.end) {
+      e.preventDefault();
+      e.stopPropagation();
+      active.onDrillIn();
       return;
     }
 

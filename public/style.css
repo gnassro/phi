@@ -338,6 +338,7 @@ body {
 }
 
 .file-mention-menu .picker-item-meta {
+  margin-left: auto;
   flex-shrink: 1;
   min-width: 0;
   overflow: hidden;
@@ -347,6 +348,28 @@ body {
      the path text itself still reads left-to-right */
   direction: rtl;
   text-align: right;
+}
+
+/* Drill-into-folder button on the right of directory rows in the "@" picker */
+.picker-item-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+.picker-item-action:hover {
+  opacity: 1;
+  background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
 }
 
 /* Notice row ("No matching models", "Loading…"): not an option, so no pointer, no hover

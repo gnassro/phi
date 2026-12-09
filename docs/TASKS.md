@@ -267,13 +267,13 @@ This file tracks all tasks for the Phi project.
 - [x] Typing `@` in the composer opens a picker with every project file **and directory** — each row shows a file or directory glyph, directories also get a trailing `/`
 - [x] The text typed after the first `@` filters the list (no separate search field); a further `@` is part of the query instead of restarting it
 - [x] Picker stays open while the query is deleted; it closes when the `@` is deleted, when a space or a line break ends the token, or when nothing matches (nothing is shown in that case, instead of an empty list)
-- [x] ↑/↓ navigate, `Enter` or `Tab` pick the highlighted file (never sending the message), `Escape` closes
+- [x] ↑/↓ navigate, `Enter` picks the highlighted file or directory (never sending the message), `Tab` / `→` / `›` button drills into a directory (`@dir/`), `Tab` picks a file, `Escape` closes
 - [x] In each picker row: file name on the left, full path on the right (start-truncated with `…` when the sidebar is narrow)
 - [x] Picking a file inserts the same context chip as "Attach file" (no `@` kept), with the full path as a floating tooltip
-- [x] The list is capped at the first 8 matches, ordered exactly like Pi's own `@` completion — name equal (100), name prefix (80), name contains (50), path contains (30), +10 for directories; ties by shallower path, shorter path, alphabetical; verified query-by-query against the SDK's comparator
+- [x] All matching files and directories are reachable in a scrollable list (~8 rows visible at once, progressively appending 50 rows at a time on scroll / `↓`), ordered like Pi's own `@` completion — name equal (100), name prefix (80), name contains (50), path contains (30), +10 for directories; ties by shallower path, shorter path, alphabetical
 - [x] Files matched by `.gitignore` are never listed (`git ls-files`, with a `findFiles` fallback outside git repos)
 - [x] Files deleted from disk but not staged yet are dropped from the list (`git ls-files -d`)
-- [x] Filtering compares precomputed lowercased fields and keeps only the 8 best candidates as it scans (no sort of the whole project, no per-match objects); the list is re-read at most every 30 s
+- [x] Filtering compares precomputed lowercased fields and renders progressively in batches of 50 so large repos stay responsive; the list is re-read at most every 30 s
 - [x] `get_project_files` IPC message lists the workspace files and their directories (scan per request, throttled to one every 30 s by the webview)
 - [x] Shared `PickerMenu` row renderer/keyboard handler reused by the model and thinking pickers
 

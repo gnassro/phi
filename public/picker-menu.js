@@ -17,10 +17,12 @@ export class PickerMenu {
    * @param {Object} [opts]
    * @param {string|null} [opts.search] — placeholder for a search field; null = no search field
    * @param {() => void} [opts.onRequestClose] — called when the menu closes itself (Escape)
+   * @param {() => void} [opts.onLoadMore] — called when scrolling or arrowing near the bottom
    */
-  constructor(menu, { search = null, onRequestClose = null } = {}) {
+  constructor(menu, { search = null, onRequestClose = null, onLoadMore = null } = {}) {
     this.menu = menu;
     this.onRequestClose = onRequestClose;
+    this.onLoadMore = onLoadMore;
     /** Set by the owner: called with the typed search text on every keystroke */
     this.onQueryChange = null;
     this.items = [];
@@ -41,6 +43,12 @@ export class PickerMenu {
 
     this.list = document.createElement('div');
     this.list.className = 'model-dropdown-items';
+    this.list.addEventListener('scroll', () => {
+      if (!this.onLoadMore) return;
+      if (this.list.scrollTop + this.list.clientHeight >= this.list.scrollHeight - 48) {
+        this.onLoadMore();
+      }
+    });
     menu.appendChild(this.list);
   }
 
@@ -84,6 +92,7 @@ export class PickerMenu {
   setItems(items) {
     this.items = items.filter(item => !item.message);
     this.list.innerHTML = '';
+    this.list.scrollTop = 0;
 
     const current = this.items.findIndex(item => item.active);
     this.activeIndex = current >= 0 ? current : (this.items.length ? 0 : -1);
@@ -99,32 +108,63 @@ export class PickerMenu {
       }
 
       const index = optionIndex++;
-      const row = document.createElement('div');
-      row.className = `model-dropdown-item${index === this.activeIndex ? ' active' : ''}`;
-
-      const label = document.createElement('span');
-      label.className = 'picker-item-label';
-      // `labelHtml` is only used for the model rows (name + dim provider tag)
-      if (item.labelHtml) label.innerHTML = item.labelHtml;
-      else label.textContent = item.label ?? '';
-      row.appendChild(label);
-
-      if (item.meta) {
-        const meta = document.createElement('span');
-        meta.className = 'picker-item-meta';
-        // <bdi> keeps the text reading left-to-right even where the cell clips it
-        // from the start (the "@" file paths use direction: rtl for that)
-        const text = document.createElement('bdi');
-        text.textContent = item.meta;
-        meta.appendChild(text);
-        row.appendChild(meta);
-      }
-
-      row.addEventListener('click', () => item.onSelect?.());
-      this.list.appendChild(row);
+      this.list.appendChild(this._createRow(item, index));
     });
 
     if (this.isOpen()) this._revealActive();
+  }
+
+  /** Append additional option rows (for progressive scroll) without resetting scroll/highlight. */
+  appendItems(moreItems) {
+    if (!moreItems?.length) return;
+    const frag = document.createDocumentFragment();
+    for (const item of moreItems) {
+      if (item.message) continue;
+      const index = this.items.length;
+      this.items.push(item);
+      frag.appendChild(this._createRow(item, index));
+    }
+    this.list.appendChild(frag);
+  }
+
+  _createRow(item, index) {
+    const row = document.createElement('div');
+    row.className = `model-dropdown-item${index === this.activeIndex ? ' active' : ''}`;
+
+    const label = document.createElement('span');
+    label.className = 'picker-item-label';
+    // `labelHtml` is used for model rows (name + dim provider tag) and file rows (icon + name)
+    if (item.labelHtml) label.innerHTML = item.labelHtml;
+    else label.textContent = item.label ?? '';
+    row.appendChild(label);
+
+    if (item.meta) {
+      const meta = document.createElement('span');
+      meta.className = 'picker-item-meta';
+      // <bdi> keeps the text reading left-to-right even where the cell clips it
+      // from the start (the "@" file paths use direction: rtl for that)
+      const text = document.createElement('bdi');
+      text.textContent = item.meta;
+      meta.appendChild(text);
+      row.appendChild(meta);
+    }
+
+    if (item.action) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'picker-item-action';
+      btn.innerHTML = item.action.html;
+      if (item.action.label) btn.setAttribute('aria-label', item.action.label);
+      if (item.action.tooltip) btn.dataset.tooltipFloat = item.action.tooltip;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        item.action.onClick?.();
+      });
+      row.appendChild(btn);
+    }
+
+    row.addEventListener('click', () => item.onSelect?.());
+    return row;
   }
 
   /**
@@ -157,8 +197,15 @@ export class PickerMenu {
 
   move(delta) {
     if (!this.items.length) return;
+    if (delta > 0 && this.activeIndex === this.items.length - 1 && this.onLoadMore) {
+      this.onLoadMore();
+    }
     this.activeIndex = (this.activeIndex + delta + this.items.length) % this.items.length;
     this._highlight();
+  }
+
+  getActiveItem() {
+    return this.items[this.activeIndex] || null;
   }
 
   selectActive() {

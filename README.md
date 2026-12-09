@@ -50,7 +50,7 @@ Phi knows what you're working on:
 - **Add selection to chat** — select code, press `⌘+` (Mac) / `Ctrl++` (Win/Linux), or right-click → "Phi: Add to Chat"
 - **Add file to chat** — right-click a file in Explorer → "Phi: Add File to Chat"
 - **Attach files** — click the 📎 button in the input area to attach images or any file type via the native file picker
-- **Mention files with `@`** — type `@` in the message box and pick a file or directory from the project; the text after the `@` filters the list (↑/↓ to navigate, Enter or Tab to pick)
+- **Mention files with `@`** — type `@` in the message box and pick a file or directory from the project; the text after the `@` filters the list (↑/↓ to navigate, Enter to pick, Tab / `→` / `›` to drill into a folder)
 - **Paste images** — paste images from clipboard (`Cmd+V`) to attach them inline
 - **Ask about selection** — right-click selected code → "Phi: Ask About Selection"
 
@@ -129,7 +129,7 @@ code --install-extension phi-agent-0.13.0.vsix
 | Add selection to chat | Select code → `Cmd+Shift+=` |
 | Add file to chat | Right-click file in Explorer → "Phi: Add File to Chat" |
 | Attach files | Click 📎 in the input area (images + any file type) |
-| Mention a project file or directory | Type `@` in the message box → filter by typing → `↑`/`↓` → `Enter` or `Tab` |
+| Mention a project file or directory | Type `@` in the message box → filter by typing → `↑`/`↓` → `Enter` to pick (`Tab` / `→` / `›` to open a folder) |
 | Paste images | `Cmd+V` / `Ctrl+V` with image in clipboard |
 | New chat | `Cmd+N` / `Ctrl+N` while the Phi chat has focus, the ⊕ button in the header, or Command Palette → "Phi: New Chat" |
 | Switch / reopen a session | Click the 🕐 history button, or pick one from "Recent sessions" on an empty chat |
