@@ -258,9 +258,9 @@ This file tracks all tasks for the Phi project.
 - [x] Mic/voice button removed — Web Speech API not available in VS Code webviews (Electron limitation)
 
 ### Context Ref Display ✅
-- [x] File path references in rendered user messages show filename only (not full path)
-- [x] `renderInline()` in markdown.js detects backtick-wrapped paths and renders as styled chips with file icon
-- [x] Full path preserved in `title` attribute (visible on hover)
+- [x] File and directory path references in rendered messages show name only (with file or folder icon)
+- [x] `renderInlineCode()` in markdown.js detects backtick-wrapped file and directory paths and renders as styled chips
+- [x] Full path preserved in `title` attribute (visible on hover) and floating tooltips on all composer chips
 - [x] CSS class `.context-ref-inline` styled to match input chips
 
 ### "@" File Picker ✅

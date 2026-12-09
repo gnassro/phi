@@ -344,7 +344,7 @@ async function listGitFiles(root: string): Promise<string[] | null> {
   if ((vscode.workspace.workspaceFolders?.length ?? 0) > 1) return null;
 
   const git = (args: string[]) =>
-    execFileAsync('git', args, { cwd: root, maxBuffer: 64 * 1024 * 1024 })
+    execFileAsync('git', args, { cwd: root, maxBuffer: 64 * 1024 * 1024, timeout: 5000 })
       .then(({ stdout }) => stdout.split('\0').filter(Boolean));
 
   try {

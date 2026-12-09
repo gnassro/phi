@@ -5,6 +5,7 @@
  */
 import { VscodeIPC } from './vscode-ipc.js';
 import { PickerMenu } from './picker-menu.js';
+import { escapeHtml } from './html-utils.js';
 
 export class ModelPicker {
   constructor() {
@@ -119,11 +120,11 @@ export class ModelPicker {
       if (query && !shortName.toLowerCase().includes(query) && !provider.toLowerCase().includes(query)) continue;
 
       const providerTag = provider && provider !== 'anthropic'
-        ? `<span class="model-dropdown-item-provider">${provider}</span>`
+        ? `<span class="model-dropdown-item-provider">${escapeHtml(provider)}</span>`
         : '';
 
       items.push({
-        labelHtml: `${shortName}${providerTag}`,
+        labelHtml: `${escapeHtml(shortName)}${providerTag}`,
         meta: model.contextWindow ? `${(model.contextWindow / 1000).toFixed(0)}k` : '',
         active: model.id === this.currentModelId,
         onSelect: () => this._select(model),

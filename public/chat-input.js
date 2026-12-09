@@ -583,10 +583,10 @@ export class ChatInput {
 
     if (ctx.type === 'selection') {
       label = `${fileName}:${ctx.startLine}-${ctx.endLine}`;
-      dataAttrs = `data-type="selection" data-path="${escapeAttr(ctx.filePath)}" data-start="${ctx.startLine}" data-end="${ctx.endLine}"`;
+      dataAttrs = `data-type="selection" data-path="${escapeAttr(ctx.filePath)}" data-start="${ctx.startLine}" data-end="${ctx.endLine}" data-tooltip-float="${escapeAttr(`${ctx.filePath}:${ctx.startLine}-${ctx.endLine}`)}"`;
     } else if (ctx.type === 'file') {
       label = fileName;
-      dataAttrs = `data-type="file" data-path="${escapeAttr(ctx.filePath)}"`;
+      dataAttrs = `data-type="file" data-path="${escapeAttr(ctx.filePath)}" data-tooltip-float="${escapeAttr(ctx.filePath)}"`;
     }
 
     const html =
