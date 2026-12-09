@@ -416,6 +416,7 @@ This file tracks all tasks for the Phi project.
 - [x] Pi SDK updated to `1.0.4` (covers 1.0.0 → 1.0.4; Azure provider renamed to `azure`, added credential migration, updated env setup, enhanced codemode image rendering in tool cards)
 - [x] Pi SDK updated to `1.4.0` (covers 1.1.0 → 1.4.0; added tool execution duration timing in tool cards, un-capped summaries, tool loadout persistence on resume, expanded provider listings)
 - [x] Pi SDK updated to `1.5.2` (covers 1.5.0 → 1.5.2; Anthropic message threads, idle cache warming, streaming optimizations, token write protection on shutdown, Qwen provider additions)
+- [x] Pi SDK updated to `1.8.0` (covers 1.6.0 → 1.8.0; stateless MCP `2026-07-28`, `pi.appendUsage()` + direct `session.getSessionStats()` delegation, `takeUnreportedDiagnostics()`, GPT-6.2 defaults, updated provider display names, unresolved stored `!command` key status)
 - [x] AgentManager migrated from direct `AgentSession` replacement APIs to `AgentSessionRuntime`
 - [ ] Install `.vsix` locally via `code --install-extension phi-agent-0.1.0.vsix`
 - [ ] Verify the installed extension works on a clean VS Code window
