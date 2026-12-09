@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.14.0] - 2026-12-09
+
+### Added
+- add @ file mentions to the chat composer (#36)
+
+### Changed
+- upgrade Pi SDK to 1.8.0 and align session stats, diagnostics, and auth status
+
+
 ## [0.13.0] - 2026-12-06
 
 ### Added
