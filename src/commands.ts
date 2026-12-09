@@ -33,11 +33,18 @@ async function handleAuthChange(): Promise<AgentManager.AuthModelReconciliationR
 type LoginAuthType = 'oauth' | 'api_key';
 
 function getProviderStatusDescription(provider: AgentManager.LoginProviderInfo): string {
+  const unresolvedStoredKey =
+    provider.authStatus.source === 'stored' && !provider.authStatus.configured;
+
   if (provider.authType === 'oauth') {
     if (provider.storedCredentialType === 'oauth') return '✓ Logged in';
-    if (provider.storedCredentialType === 'api_key') return 'API key stored';
+    if (provider.storedCredentialType === 'api_key') {
+      return unresolvedStoredKey ? 'Stored key did not resolve' : 'API key stored';
+    }
   } else {
-    if (provider.storedCredentialType === 'api_key') return '✓ API key stored';
+    if (provider.storedCredentialType === 'api_key') {
+      return unresolvedStoredKey ? 'Stored key did not resolve' : '✓ API key stored';
+    }
     if (provider.storedCredentialType === 'oauth') return 'Subscription stored';
   }
 
@@ -59,6 +66,7 @@ function getProviderStatusDescription(provider: AgentManager.LoginProviderInfo):
         ? `Configured via ${provider.authStatus.label}`
         : 'Configured at runtime';
     case 'stored':
+      if (!provider.authStatus.configured) return 'Stored key did not resolve';
       return provider.authType === 'oauth' ? '✓ Logged in' : '✓ API key stored';
     default:
       return provider.setupOnly ? 'External setup required' : '';

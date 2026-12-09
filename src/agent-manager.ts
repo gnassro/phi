@@ -215,7 +215,7 @@ export async function initialize(workspaceCwd: string): Promise<void> {
 
   bindSession(runtime.session);
   await reconcileModelAfterAuthChange();
-  logRuntimeDiagnostics('Session startup', runtime.diagnostics);
+  logRuntimeDiagnostics('Session startup', runtime.takeUnreportedDiagnostics());
   logModelFallbackMessage('Session startup', runtime.modelFallbackMessage);
 }
 
@@ -317,7 +317,7 @@ export async function switchSession(sessionPath: string): Promise<void> {
   // Auth does not change here, so skip the provider model refresh: it costs a
   // network round trip per dynamic provider and would delay every switch.
   await reconcileModelAfterAuthChange({ refresh: false });
-  logRuntimeDiagnostics('Session switch', runtime.diagnostics);
+  logRuntimeDiagnostics('Session switch', runtime.takeUnreportedDiagnostics());
   logModelFallbackMessage('Session switch', runtime.modelFallbackMessage);
 }
 
@@ -327,7 +327,7 @@ export async function newSession(): Promise<void> {
   bindSession(runtime.session);
   // See switchSession(): no auth change, so no provider refresh.
   await reconcileModelAfterAuthChange({ refresh: false });
-  logRuntimeDiagnostics('New session', runtime.diagnostics);
+  logRuntimeDiagnostics('New session', runtime.takeUnreportedDiagnostics());
   logModelFallbackMessage('New session', runtime.modelFallbackMessage);
 }
 
@@ -413,40 +413,7 @@ export function setThinkingLevel(level: string): string | undefined {
 
 export function getSessionStats(): SessionStats | null {
   if (!session) return null;
-  const stats = session.getSessionStats();
-
-  let totalInput = 0;
-  let totalOutput = 0;
-  let totalCacheRead = 0;
-  let totalCacheWrite = 0;
-  let totalCost = 0;
-
-  for (const entry of session.sessionManager.getEntries()) {
-    if (entry.type === 'message' && entry.message.role === 'assistant') {
-      const usage = entry.message.usage;
-      if (usage) {
-        totalInput += usage.input || 0;
-        totalOutput += usage.output || 0;
-        totalCacheRead += usage.cacheRead || 0;
-        totalCacheWrite += usage.cacheWrite || 0;
-        if (usage.cost && usage.cost.total) {
-          totalCost += usage.cost.total;
-        }
-      }
-    }
-  }
-
-  return {
-    ...stats,
-    tokens: {
-      input: totalInput,
-      output: totalOutput,
-      cacheRead: totalCacheRead,
-      cacheWrite: totalCacheWrite,
-      total: totalInput + totalOutput + totalCacheRead + totalCacheWrite,
-    },
-    cost: totalCost,
-  };
+  return session.getSessionStats();
 }
 
 export function getContextUsage() {
@@ -480,12 +447,14 @@ const BEDROCK_PROVIDER_ID = 'amazon-bedrock';
 const CLOUDFLARE_PROVIDER_ID = 'cloudflare-workers-ai';
 
 const API_KEY_PROVIDER_DISPLAY_NAMES: Record<string, string> = {
+  'ant-ling': 'Ant Ling',
   anthropic: 'Anthropic',
   [BEDROCK_PROVIDER_ID]: 'Amazon Bedrock',
   azure: 'Azure (OpenAI / Foundry)',
   'azure-openai-responses': 'Azure OpenAI Responses',
   baseten: 'Baseten',
   cerebras: 'Cerebras',
+  'cloudflare-ai-gateway': 'Cloudflare AI Gateway',
   [CLOUDFLARE_PROVIDER_ID]: 'Cloudflare Workers AI',
   deepseek: 'DeepSeek',
   fireworks: 'Fireworks',
@@ -505,8 +474,8 @@ const API_KEY_PROVIDER_DISPLAY_NAMES: Record<string, string> = {
   'opencode-go': 'OpenCode Go',
   openai: 'OpenAI',
   openrouter: 'OpenRouter',
-  'qwen-token-plan': 'Qwen Token Plan',
-  'qwen-token-plan-cn': 'Qwen Token Plan (China)',
+  'qwen-token-plan': 'Qwen Token Plan Team',
+  'qwen-token-plan-cn': 'Qwen Token Plan Team CN',
   'qwen-token-plan-individual': 'Qwen Token Plan Individual',
   'qwen-token-plan-individual-cn': 'Qwen Token Plan Individual (China)',
   together: 'Together AI',
@@ -514,7 +483,11 @@ const API_KEY_PROVIDER_DISPLAY_NAMES: Record<string, string> = {
   'vercel-ai-gateway': 'Vercel AI Gateway',
   xai: 'xAI',
   xiaomi: 'Xiaomi',
+  'xiaomi-token-plan-ams': 'Xiaomi Token Plan (AMS)',
+  'xiaomi-token-plan-cn': 'Xiaomi Token Plan (China)',
+  'xiaomi-token-plan-sgp': 'Xiaomi Token Plan (SGP)',
   zai: 'ZAI',
+  'zai-coding-cn': 'ZAI Coding (China)',
 };
 
 export interface ProviderAuthStatusInfo {

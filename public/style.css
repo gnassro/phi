@@ -2498,6 +2498,11 @@ code.context-ref-inline svg {
   color: var(--vscode-testing-iconPassed, #73c991);
 }
 
+.account-status.warning {
+  color: var(--vscode-editorWarning-foreground);
+  font-weight: 600;
+}
+
 .account-action-btn {
   background: transparent;
   border: 1px solid var(--vscode-panel-border);

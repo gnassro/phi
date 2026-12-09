@@ -5,9 +5,9 @@ The Pi SDK (`@earendil-works/pi-coding-agent`) is the core engine of Phi. It run
 Official full SDK docs:
 `node_modules/@earendil-works/pi-coding-agent/docs/sdk.md`
 
-> **Current SDK version: `1.5.2`** (migrated from `1.4.0`).
+> **Current SDK version: `1.8.0`** (migrated from `1.5.2`).
 > The 0.80.8 release removed `AuthStorage` and the synchronous `ModelRegistry` projection.
-> Phi was migrated to `ModelRuntime` + `FileCredentialStore` in `0.80.10` and upgraded through `1.5.2`. Phi's single-file bundle registers the SDK's built-in OAuth loaders so subscription flows are available after packaging.
+> Phi was migrated to `ModelRuntime` + `FileCredentialStore` in `0.80.10` and upgraded through `1.8.0`. Phi's single-file bundle registers the SDK's built-in OAuth loaders so subscription flows are available after packaging.
 
 ---
 
@@ -22,9 +22,9 @@ The SDK is the same package used by the Pi CLI tool. No separate installation.
 The three Pi packages are pinned to the same version and must be bumped together:
 
 ```json
-"@earendil-works/pi-agent-core": "1.5.2",
-"@earendil-works/pi-ai": "1.5.2",
-"@earendil-works/pi-coding-agent": "1.5.2"
+"@earendil-works/pi-agent-core": "1.8.0",
+"@earendil-works/pi-ai": "1.8.0",
+"@earendil-works/pi-coding-agent": "1.8.0"
 ```
 
 ---
@@ -424,6 +424,21 @@ Call this from `deactivate()` in `extension.ts` and await it.
 ---
 
 ## Migration notes
+
+### `1.5.2` → `1.8.0` (2026-12-09)
+
+**Pi 1.8.0 release upgrade.** Pi SDK was upgraded to `1.8.0` (covering releases `1.6.0`, `1.6.1`, `1.7.0`, and `1.8.0`) across `@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`, and `@earendil-works/pi-coding-agent`. No breaking changes affected Phi's public SDK surface.
+
+Key changes & Phi alignments:
+- **Session Stats & `pi.appendUsage()` (1.8.0)**: Pi 1.8.0 added `pi.appendUsage()` so extensions can record non-message usage (such as subagents) in session stats. `src/agent-manager.ts` now delegates `getSessionStats()` directly to `session.getSessionStats()` instead of manually summing only assistant messages, so extension usage, compaction/branch summary costs, and tool-result usage are all counted accurately.
+- **Deduplicated Runtime Diagnostics (1.6.0 / 1.7.0)**: `src/agent-manager.ts` now calls `runtime.takeUnreportedDiagnostics()` on startup, session switch, and new session so unchanged warnings (including 1.7.0's invalid `models.json` diagnostic) are logged once instead of repeating on every session replacement.
+- **Provider Catalog & Display Names (1.6.0–1.8.0)**:
+  - GPT-6.2 Astra and GPT-6.2 Sol added (`gpt-6.2-sol` is now default for `openai`, `azure`, and `openai-codex`).
+  - Updated default models for `mistral` (`mistral-medium-latest`), `cloudflare-workers-ai` / `cloudflare-ai-gateway` (`@cf/zai-org/glm-5.3`), `ant-ling` (`Ling-3.1-flash`), `opencode` (`kimi-k3.1-pro`), and Qwen Token Plan Individual (`qwen4-max`).
+  - Updated `API_KEY_PROVIDER_DISPLAY_NAMES` in `src/agent-manager.ts` to rename `qwen-token-plan` / `qwen-token-plan-cn` to `Qwen Token Plan Team` / `Qwen Token Plan Team CN` and add friendly names for `ant-ling`, `cloudflare-ai-gateway`, `xiaomi-token-plan-*`, and `zai-coding-cn`.
+- **Unresolved Stored `!command` Key Status (1.6.1)**: `getProviderAuthStatus()` now returns `{ configured: false, source: "stored" }` when a stored `!command` key fails to resolve. Updated `src/commands.ts` and `public/panels.js` to display `Stored key did not resolve` instead of a configured checkmark.
+- **Stateless MCP (`2026-07-28`) & Codemode Improvements (1.6.1–1.8.0)**: Stateless MCP revision support, decision models (`models.classify()`) for Copilot/Radius/OpenCode/Baseten, Radius and OpenRouter `POST /images` codemode image generation, and unloaded `llama.cpp` model listing/autoloading.
+- **Prompt Caching, Retries & Security (1.6.0–1.8.0)**: Preserved GitHub Copilot prompt caches across thinking-level/tool changes + cache warming for Copilot Claude, fixed `openai-codex` prompt caching and WebSocket reconnects, fixed same-tick `prompt()` races, reduced `SKILL.md` memory footprint, fixed `read` persisting stale "no image support" notes, and updated `undici` (`8.12.4`), `cross-spawn` (`7.1.2`), and `minimatch` (`11.0.9`).
 
 ### `1.4.0` → `1.5.2` (2026-11-14)
 

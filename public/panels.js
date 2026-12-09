@@ -290,14 +290,21 @@ export class PanelsManager {
       this.accountsList.appendChild(apiHeader);
 
       activeApiKeys.forEach(p => {
-        this.accountsList.appendChild(this._createAccountRow(p.name, '✓', 'Remove', () => {
-          VscodeIPC.send({ type: 'remove_api_key', providerId: p.id, providerName: p.name });
-        }));
+        const unresolved = p.authStatus?.source === 'stored' && !p.authStatus?.configured;
+        this.accountsList.appendChild(this._createAccountRow(
+          p.name,
+          unresolved ? '!' : '✓',
+          'Remove',
+          () => {
+            VscodeIPC.send({ type: 'remove_api_key', providerId: p.id, providerName: p.name });
+          },
+          unresolved ? { statusClass: 'warning', tooltip: 'Stored key did not resolve' } : undefined
+        ));
       });
     }
   }
 
-  _createAccountRow(name, statusText, actionLabel, actionCallback) {
+  _createAccountRow(name, statusText, actionLabel, actionCallback, statusOptions) {
     const row = document.createElement('div');
     row.className = 'account-row';
 
@@ -312,8 +319,11 @@ export class PanelsManager {
     rightSide.style.gap = '8px';
 
     const status = document.createElement('span');
-    status.className = 'account-status logged-in';
+    status.className = `account-status ${statusOptions?.statusClass || 'logged-in'}`;
     status.textContent = statusText;
+    if (statusOptions?.tooltip) {
+      status.dataset.tooltip = statusOptions.tooltip;
+    }
     rightSide.appendChild(status);
 
     const btn = document.createElement('button');
