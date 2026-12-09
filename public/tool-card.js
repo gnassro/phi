@@ -415,11 +415,6 @@ export class ToolCardRenderer {
     return JSON.stringify(result, null, 2);
   }
 
-  escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-  }
 
   scrollToBottom() {
     if (this.container) {

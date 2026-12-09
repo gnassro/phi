@@ -258,10 +258,24 @@ This file tracks all tasks for the Phi project.
 - [x] Mic/voice button removed — Web Speech API not available in VS Code webviews (Electron limitation)
 
 ### Context Ref Display ✅
-- [x] File path references in rendered user messages show filename only (not full path)
-- [x] `renderInline()` in markdown.js detects backtick-wrapped paths and renders as styled chips with file icon
-- [x] Full path preserved in `title` attribute (visible on hover)
+- [x] File and directory path references in rendered messages show name only (with file or folder icon)
+- [x] `renderInlineCode()` in markdown.js detects backtick-wrapped file and directory paths and renders as styled chips
+- [x] Full path preserved in `title` attribute (visible on hover) and floating tooltips on all composer chips
 - [x] CSS class `.context-ref-inline` styled to match input chips
+
+### "@" File Picker ✅
+- [x] Typing `@` in the composer opens a picker with every project file **and directory** — each row shows a file or directory glyph, directories also get a trailing `/`
+- [x] The text typed after the first `@` filters the list (no separate search field); a further `@` is part of the query instead of restarting it
+- [x] Picker stays open while the query is deleted; it closes when the `@` is deleted, when a space or a line break ends the token, or when nothing matches (nothing is shown in that case, instead of an empty list)
+- [x] ↑/↓ navigate, `Enter` picks the highlighted file or directory (never sending the message), `Tab` / `→` / `›` button drills into a directory (`@dir/`), `Tab` picks a file, `Escape` closes
+- [x] In each picker row: file name on the left, full path on the right (start-truncated with `…` when the sidebar is narrow)
+- [x] Picking a file inserts the same context chip as "Attach file" (no `@` kept), with the full path as a floating tooltip
+- [x] All matching files and directories are reachable in a scrollable list (~8 rows visible at once, progressively appending 50 rows at a time on scroll / `↓`), ordered like Pi's own `@` completion — name equal (100), name prefix (80), name contains (50), path contains (30), +10 for directories; ties by shallower path, shorter path, alphabetical
+- [x] Files matched by `.gitignore` are never listed (`git ls-files`, with a `findFiles` fallback outside git repos)
+- [x] Files deleted from disk but not staged yet are dropped from the list (`git ls-files -d`)
+- [x] Filtering compares precomputed lowercased fields and renders progressively in batches of 50 so large repos stay responsive; the list is re-read at most every 30 s
+- [x] `get_project_files` IPC message lists the workspace files and their directories (scan per request, throttled to one every 30 s by the webview)
+- [x] Shared `PickerMenu` row renderer/keyboard handler reused by the model and thinking pickers
 
 ### Skills Panel & Slash Commands ✅
 - [x] Backend IPC for loading skills from `session.resourceLoader.getSkills()`
@@ -270,6 +284,7 @@ This file tracks all tasks for the Phi project.
 - [x] Arrow navigation and Enter to autocomplete skill names
 
 ### UI Polish ✅
+- [x] Empty-result rows in the model picker ("No matching models" / "No models available"), same affordance and wording as Pi's `/model` and the `@` picker
 - [x] Chat composer follows native VS Code Chat layout: unified bordered card with message input on top and action toolbar (command / attach / send) inside the bottom row
 - [x] Composer spacing symmetric: uniform `8px` input-area padding, no phantom gap under the input text
 - [x] Composer placeholder is `Ask Phi anything…` (no keyboard hints — standard editor behaviour)
@@ -338,6 +353,9 @@ This file tracks all tasks for the Phi project.
 - [x] `add_context` IPC message (Extension Host → Webview)
 
 ### Code Quality ✅
+- [x] One HTML escaper (`public/html-utils.js`): `escapeHtml` for text, `escapeAttr` for attribute values, replacing every local copy
+- [x] Attribute values escaped with `escapeAttr` (session title, skill name) so a quote cannot break the markup
+
 - [x] Refactored `public/app.js` from ~1,732 lines to ~430 lines
   - [x] `public/attachment-manager.js` — File attachments: image paste, native file picker, previews
   - [x] `public/model-picker.js` — Model dropdown, search, thinking level

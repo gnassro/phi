@@ -7,6 +7,7 @@
 
 import { getLanguageLabel, highlightRenderedCodeBlocks } from './syntax-highlighter.js';
 import { icons } from './icons.js';
+import { escapeAttr, escapeHtml } from './html-utils.js';
 
 export function renderMarkdown(text, options = {}) {
   if (!text) return '';
@@ -74,7 +75,7 @@ export function renderMarkdown(text, options = {}) {
       const block = codeBlocks[parseInt(codeMatch[1])];
       const shouldHighlight = options.highlightCodeBlocks !== false;
       const langLabel = getLanguageLabel(block.languageInfo);
-      const highlightAttrs = shouldHighlight ? ` data-language="${escapeHtml(block.languageInfo || '')}"` : '';
+      const highlightAttrs = shouldHighlight ? ` data-language="${escapeAttr(block.languageInfo || '')}"` : '';
       html += `<div class="code-block-wrapper"${highlightAttrs}>`;
       html += `<div class="code-block-header"><span>${escapeHtml(langLabel)}</span><button class="copy-btn" type="button">Copy</button></div>`;
       html += `<pre><code>${escapeHtml(block.code)}</code></pre></div>`;
@@ -98,7 +99,7 @@ export function renderMarkdown(text, options = {}) {
           const block = codeBlocks[parseInt(partMatch[1])];
           const shouldHighlight = options.highlightCodeBlocks !== false;
           const langLabel = getLanguageLabel(block.languageInfo);
-          const highlightAttrs = shouldHighlight ? ` data-language="${escapeHtml(block.languageInfo || '')}"` : '';
+          const highlightAttrs = shouldHighlight ? ` data-language="${escapeAttr(block.languageInfo || '')}"` : '';
           html += `<div class="code-block-wrapper"${highlightAttrs}>`;
           html += `<div class="code-block-header"><span>${escapeHtml(langLabel)}</span><button class="copy-btn" type="button">Copy</button></div>`;
           html += `<pre><code>${escapeHtml(block.code)}</code></pre></div>`;
@@ -249,40 +250,49 @@ export function renderMarkdown(text, options = {}) {
  * User message renderer — preserves inline code/file tags but disables markdown formatting.
  * Shows text as typed by the user, with only inline code blocks (especially file paths) rendered.
  */
+function renderInlineCode(code) {
+  // Detect file or directory path references: contains / and looks like a path (optionally with :line-line)
+  const pathMatch = code.match(/^([a-zA-Z0-9_.\-~][a-zA-Z0-9_.\-~/]+)(?::(\d+)-(\d+))?$/);
+  const fullPath = pathMatch ? pathMatch[1] : '';
+  const fileName = fullPath ? fullPath.split('/').filter(Boolean).pop() : '';
+
+  const isPathRef = pathMatch &&
+                    fullPath.includes('/') &&
+                    !code.includes('skill:') &&
+                    fileName &&
+                    fileName.length > 0 &&
+                    !fullPath.includes(' ') &&
+                    fullPath.length < 150;
+
+  if (isPathRef && code.endsWith('/') && !pathMatch[2]) {
+    // Directory reference — show directory name with trailing slash and folder icon
+    return (
+      `<code class="context-ref-inline" title="${escapeAttr(code)}">` +
+      `${icons.folder()}${escapeHtml(`${fileName}/`)}</code>`
+    );
+  }
+
+  if (isPathRef && !code.endsWith('/')) {
+    // File path reference — show only filename (+ optional line range) with document icon
+    const lineRange = pathMatch[2] && pathMatch[3] ? `:${pathMatch[2]}-${pathMatch[3]}` : '';
+    return (
+      `<code class="context-ref-inline" title="${escapeAttr(code)}">` +
+      `${icons.document()}${escapeHtml(fileName + lineRange)}</code>`
+    );
+  }
+
+  return `<code>${escapeHtml(code)}</code>`;
+}
+
 export function renderUserMarkdown(text) {
   if (!text) return '';
   text = text.replace(/\r\n/g, '\n');
 
-  // Extract inline code spans to protect them and detect file paths
+  // Extract inline code spans to protect them and detect file/directory paths
   const codeSpans = [];
   text = text.replace(/`([^`]+)`/g, (_, code) => {
     const idx = codeSpans.length;
-    // Detect file path references: contains / and looks like a path (optionally with :line-line)
-    const pathMatch = code.match(/^([a-zA-Z0-9_.\-~][a-zA-Z0-9_.\-~/]+)(?::(\d+)-(\d+))?$/);
-    const fullPath = pathMatch ? pathMatch[1] : '';
-    const fileName = fullPath ? fullPath.split('/').filter(Boolean).pop() : '';
-
-    // Must have at least one slash, not end in slash, not be a skill command, and not have spaces
-    const isFilePath = pathMatch && 
-                       fullPath.includes('/') && 
-                       !code.endsWith('/') && 
-                       !code.includes('skill:') &&
-                       fileName && 
-                       fileName.length > 0 && 
-                       !fullPath.includes(' ') && 
-                       fullPath.length < 150;
-
-    if (isFilePath) {
-      // It's a file path reference — show only filename with icon
-      const lineRange = pathMatch[2] && pathMatch[3] ? `:${pathMatch[2]}-${pathMatch[3]}` : '';
-      const label = escapeHtml(fileName + lineRange);
-      codeSpans.push(
-        `<code class="context-ref-inline" title="${escapeHtml(code)}">` +
-        `${icons.document()}${label}</code>`
-      );
-    } else {
-      codeSpans.push(`<code>${escapeHtml(code)}</code>`);
-    }
+    codeSpans.push(renderInlineCode(code));
     return `%%ICODE${idx}%%`;
   });
 
@@ -302,32 +312,7 @@ function renderInline(text) {
   const codeSpans = [];
   text = text.replace(/`([^`]+)`/g, (_, code) => {
     const idx = codeSpans.length;
-    // Detect file path references: contains / and looks like a path (optionally with :line-line)
-    const pathMatch = code.match(/^([a-zA-Z0-9_.\-~][a-zA-Z0-9_.\-~/]+)(?::(\d+)-(\d+))?$/);
-    const fullPath = pathMatch ? pathMatch[1] : '';
-    const fileName = fullPath ? fullPath.split('/').filter(Boolean).pop() : '';
-
-    // Must have at least one slash, not end in slash, not be a skill command, and not have spaces
-    const isFilePath = pathMatch && 
-                       fullPath.includes('/') && 
-                       !code.endsWith('/') && 
-                       !code.includes('skill:') &&
-                       fileName && 
-                       fileName.length > 0 && 
-                       !fullPath.includes(' ') && 
-                       fullPath.length < 150;
-
-    if (isFilePath) {
-      // It's a file path reference — show only filename
-      const lineRange = pathMatch[2] && pathMatch[3] ? `:${pathMatch[2]}-${pathMatch[3]}` : '';
-      const label = escapeHtml(fileName + lineRange);
-      codeSpans.push(
-        `<code class="context-ref-inline" title="${escapeHtml(code)}">` +
-        `${icons.document()}${label}</code>`
-      );
-    } else {
-      codeSpans.push(`<code>${escapeHtml(code)}</code>`);
-    }
+    codeSpans.push(renderInlineCode(code));
     return `%%ICODE${idx}%%`;
   });
 
@@ -361,14 +346,6 @@ function renderInline(text) {
 }
 
 export { highlightRenderedCodeBlocks };
-
-function escapeHtml(text) {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 installCodeBlockCopyHandler();
 

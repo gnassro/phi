@@ -32,6 +32,7 @@ declare module '*/icons.js' {
     copy(size?: number): string;
     copyMessage(size?: number): string;
     brain(size?: number): string;
+    folder(size?: number): string;
     document(size?: number): string;
   };
 }

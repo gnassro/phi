@@ -1,4 +1,5 @@
 import { icons } from './icons.js';
+import { escapeAttr, escapeHtml } from './html-utils.js';
 export class ChatInput {
   constructor(elementId, formId, onSubmit) {
     this.element = document.getElementById(elementId);
@@ -7,6 +8,8 @@ export class ChatInput {
     this.lastSavedRange = null;
     /** Optional callback, fired whenever the message input's content changes */
     this.onChange = null;
+    /** Lists currently owning the keyboard — see `setSuggestionsActive` */
+    this._suggestionOwners = new Set();
 
     // ── Custom undo/redo ────────────────────────────────────────────────
     //
@@ -92,7 +95,7 @@ export class ChatInput {
         return;
       }
 
-      if (e.key === 'Enter' && !e.shiftKey && !this._commandsListActive) {
+      if (e.key === 'Enter' && !e.shiftKey && !this._suggestionsActive) {
         e.preventDefault();
         this.submit();
       } else if (e.key === 'Enter' && e.shiftKey) {
@@ -324,13 +327,44 @@ export class ChatInput {
     this._restoreRAF = requestAnimationFrame(() => {
       this._restoreRAF = null;
       this._setSelectionByTextOffset(snapshot.selStart, snapshot.selEnd);
+      // The saved position points into the previous DOM, which `innerHTML` just replaced:
+      // keeping it makes the next chip insert go to a detached node (or a wrong spot)
+      this.lastSavedRange = null;
       this._isUndoRedo = false;
-      this._resizeAndRevealCaret();
-      this._notifyChange();
+      // Announce the restored content like a real edit: the composer pickers ("/" and "@")
+      // key off `input` to re-check their range, and the caret just moved with the
+      // snapshot. The input listener also re-runs the resize and `_notifyChange()`, while
+      // `_commitSnapshot()` ignores the unchanged state, so this adds no undo step.
+      this.element.dispatchEvent(new Event('input'));
     });
   }
 
   _setSelectionByTextOffset(start, end) {
+    const range = this.rangeFromTextOffsets(start, end);
+
+    // If we couldn't locate a text node (e.g. element is empty), place
+    // the caret at the end of the element.
+    if (!range) {
+      const endRange = document.createRange();
+      endRange.selectNodeContents(this.element);
+      endRange.collapse(false);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(endRange);
+      return;
+    }
+
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  /**
+   * Build a DOM Range from two text-content offsets (the same unit the undo
+   * snapshots use). Returns null when the offsets cannot be mapped, e.g. on an
+   * empty input.
+   */
+  rangeFromTextOffsets(start, end) {
     const walker = document.createTreeWalker(this.element, NodeFilter.SHOW_TEXT);
     let cur = 0;
     let sNode = null, sOff = 0, eNode = null, eOff = 0;
@@ -348,18 +382,7 @@ export class ChatInput {
       }
       cur += len;
     }
-
-    // If we couldn't locate a text node (e.g. element is empty), place
-    // the caret at the end of the element.
-    if (!sNode) {
-      const range = document.createRange();
-      range.selectNodeContents(this.element);
-      range.collapse(false);
-      const sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
-      return;
-    }
+    if (!sNode) return null;
     if (!eNode) {
       eNode = sNode;
       eOff = sOff;
@@ -372,12 +395,68 @@ export class ChatInput {
       range.setStart(sNode, Math.min(Math.max(0, sOff), sMax));
       range.setEnd(eNode, Math.min(Math.max(0, eOff), eMax));
     } catch {
-      range.selectNodeContents(this.element);
-      range.collapse(false);
+      return null;
     }
+    return range;
+  }
+
+  /**
+   * The text node that owns the character at `offset`, plus the index of that character.
+   * An offset landing on a node boundary belongs to the node on the right — the one
+   * `rangeFromTextOffsets(offset, offset + 1)` reports as its end container.
+   */
+  charAt(offset) {
+    const range = this.rangeFromTextOffsets(offset, offset + 1);
+    if (!range) return null;
+    if (range.startContainer === range.endContainer) {
+      return { node: range.startContainer, index: range.startOffset };
+    }
+    return { node: range.endContainer, index: range.endOffset - 1 };
+  }
+
+  /** Text offset of the caret, or null when there is no collapsed caret in the input. */
+  getCaretOffset() {
     const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
+    if (!sel || sel.rangeCount === 0) return null;
+    const range = sel.getRangeAt(0);
+    if (!range.collapsed || !this.element.contains(range.commonAncestorContainer)) return null;
+    return this._offsetFromElementStart(range.startContainer, range.startOffset);
+  }
+
+  /**
+   * Replace the text between two text-content offsets with markup, leaving the caret
+   * after the inserted content. Used by the "@" picker to turn the query into a chip.
+   */
+  replaceTextRange(start, end, html) {
+    // Build the range from the characters, not from the offsets: an offset that lands on a
+    // node boundary belongs to the node on the LEFT, so a range starting there makes
+    // `deleteContents()` swallow the line break before it (a `<br>`, or the end of the
+    // previous block) and joins the two lines.
+    const first = this.charAt(start);
+    const last = this.charAt(end - 1);
+    if (!first || !last) return;
+
+    const range = document.createRange();
+    range.setStart(first.node, first.index);
+    range.setEnd(last.node, last.index + 1);
+
+    this.element.focus();
+    range.deleteContents();
+
+    const frag = range.createContextualFragment(html);
+    const lastNode = frag.lastChild;
+    range.insertNode(frag);
+
+    if (lastNode) {
+      range.setStartAfter(lastNode);
+      range.collapse(true);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      this.lastSavedRange = range.cloneRange();
+    }
+
+    this.element.dispatchEvent(new Event('input'));
   }
 
   /**
@@ -423,9 +502,19 @@ export class ChatInput {
     this._lastSnapshot = this._captureSnapshot();
   }
 
-  /** While the "/" commands list is open, Enter belongs to it, not to submit. */
-  setCommandsListActive(isActive) {
-    this._commandsListActive = isActive;
+  /** While a suggestion list is open, Enter belongs to it, not to submit. */
+  get _suggestionsActive() {
+    return this._suggestionOwners.size > 0;
+  }
+
+  /**
+   * Register/unregister a list (the "/" palette, the "@" file picker) as the owner of
+   * the keyboard. Owners are tracked separately so one closing cannot re-enable submit
+   * while another is still on screen.
+   */
+  setSuggestionsActive(owner, isActive) {
+    if (isActive) this._suggestionOwners.add(owner);
+    else this._suggestionOwners.delete(owner);
   }
 
   _resizeAndRevealCaret() {
@@ -494,16 +583,16 @@ export class ChatInput {
 
     if (ctx.type === 'selection') {
       label = `${fileName}:${ctx.startLine}-${ctx.endLine}`;
-      dataAttrs = `data-type="selection" data-path="${this._escAttr(ctx.filePath)}" data-start="${ctx.startLine}" data-end="${ctx.endLine}"`;
+      dataAttrs = `data-type="selection" data-path="${escapeAttr(ctx.filePath)}" data-start="${ctx.startLine}" data-end="${ctx.endLine}" data-tooltip-float="${escapeAttr(`${ctx.filePath}:${ctx.startLine}-${ctx.endLine}`)}"`;
     } else if (ctx.type === 'file') {
       label = fileName;
-      dataAttrs = `data-type="file" data-path="${this._escAttr(ctx.filePath)}"`;
+      dataAttrs = `data-type="file" data-path="${escapeAttr(ctx.filePath)}" data-tooltip-float="${escapeAttr(ctx.filePath)}"`;
     }
 
     const html =
       `<span class="context-ref" contenteditable="false" ${dataAttrs}>` +
         `${icons.document()}` +
-        `${this._escHtml(label)}` +
+        `${escapeHtml(label)}` +
       `</span>\u00A0`; // trailing nbsp so cursor can sit after it
 
     this.insertHtmlAtCursor(html);
@@ -693,13 +782,4 @@ export class ChatInput {
     }
   }
 
-  _escHtml(text) {
-    const d = document.createElement('div');
-    d.textContent = text;
-    return d.innerHTML;
-  }
-
-  _escAttr(text) {
-    return (text || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  }
 }

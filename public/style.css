@@ -139,6 +139,30 @@ body {
   transition-delay: 0.5s;
 }
 
+/* Floating tooltip (see tooltip-utils.js): used where a ::after would be clipped by a
+   scrolling ancestor — the file chips inside the message input */
+.float-tooltip {
+  position: fixed;
+  z-index: 200;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 3px 7px;
+  border-radius: 3px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  background: var(--vscode-editorHoverWidget-background, var(--vscode-editorWidget-background));
+  color: var(--vscode-editorHoverWidget-foreground, var(--vscode-foreground));
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--vscode-widget-border));
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+
+.float-tooltip.visible {
+  opacity: 1;
+  transition-delay: 0.4s;
+}
+
 /* Model dropdown */
 .model-dropdown { position: relative; }
 
@@ -249,6 +273,7 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
   padding: 7px 12px;
   font-size: 12px;
   cursor: pointer;
@@ -272,9 +297,88 @@ body {
   margin-left: 4px;
 }
 
-.model-dropdown-item-ctx {
+/* Rows rendered by picker-menu.js (model, thinking level, "@" files) */
+.picker-item-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker-item-meta {
   font-size: 10px;
   opacity: 0.5;
+  flex-shrink: 0;
+}
+
+/* "@" file picker — opens above the composer, as wide as the input */
+.file-mention-menu {
+  top: auto;
+  bottom: calc(100% + 2px);
+  left: 8px;
+  right: 8px;
+  min-width: 0;
+  max-height: 280px;
+  /* .model-dropdown-items owns the scrolling */
+  overflow: hidden;
+}
+
+/* File name on the left, full path on the right */
+.file-mention-menu .picker-item-label {
+  flex-shrink: 0;
+  max-width: 55%;
+  color: var(--vscode-foreground);
+}
+
+/* Rows in the "@" picker carry a file or folder glyph before the name */
+.file-mention-menu .picker-item-label svg {
+  margin-right: 4px;
+  vertical-align: -1px;
+  opacity: 0.7;
+}
+
+.file-mention-menu .picker-item-meta {
+  margin-left: auto;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* rtl clips the *start* of the path so the tail (the useful end) stays visible;
+     the path text itself still reads left-to-right */
+  direction: rtl;
+  text-align: right;
+}
+
+/* Drill-into-folder button on the right of directory rows in the "@" picker */
+.picker-item-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+.picker-item-action:hover {
+  opacity: 1;
+  background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
+}
+
+/* Notice row ("No matching models", "Loading…"): not an option, so no pointer, no hover
+   and no highlight — it cannot be picked */
+.picker-message {
+  padding: 7px 12px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  cursor: default;
 }
 
 /* Thinking level dropdown — reuses the model-dropdown widget (same colors) */
@@ -294,11 +398,6 @@ body {
 
 .thinking-dropdown .model-dropdown-menu {
   min-width: 120px;
-  /* Same breathing room as the model list (its items are direct children) */
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  padding: 4px 0;
 }
 
 .settings-row .model-dropdown-menu {

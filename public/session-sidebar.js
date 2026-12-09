@@ -5,6 +5,7 @@
  */
 
 import { VscodeIPC } from './vscode-ipc.js';
+import { escapeAttr, escapeHtml } from './html-utils.js';
 import { icons } from './icons.js';
 import { formatRelativeTime, recentSessions, sessionDisplayTitle, sessionFilePath, sessionModifiedAt } from './session-utils.js';
 
@@ -131,7 +132,7 @@ export class SessionSidebar {
     item.innerHTML = `
       <div class="session-title-row">
         ${favIcon}
-        <div class="session-title" title="${this.escapeHtml(title)}">${this.escapeHtml(title)}</div>
+        <div class="session-title" title="${escapeAttr(title)}">${escapeHtml(title)}</div>
         <button ${deleteBtnAttrs}>🗑️</button>
       </div>
       <div class="session-meta">${time}</div>
@@ -210,9 +211,4 @@ export class SessionSidebar {
     if (this.searchQuery) this.applySearch();
   }
 
-  escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-  }
 }

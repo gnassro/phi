@@ -237,6 +237,9 @@ function buildWebviewHtml(
 
     <!-- ── Input area ── -->
     <div class="input-area">
+      <!-- "@" file picker: opens above the composer, wide as the input -->
+      <div class="model-dropdown-menu file-mention-menu hidden" id="file-mention-menu"></div>
+
       <div class="queued-messages hidden" id="queued-messages"></div>
       <div class="image-previews hidden" id="image-previews"></div>
       

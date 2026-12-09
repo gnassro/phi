@@ -1,4 +1,8 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import * as vscode from 'vscode';
+
+const execFileAsync = promisify(execFile);
 
 /**
  * EditorContext
@@ -280,4 +284,77 @@ export function buildFileContext(uri: vscode.Uri): {
     type: 'file',
     filePath: displayPath,
   };
+}
+
+// ─── Project file list ("@" picker) ───────────────────────────────────────────
+
+/** Upper bound for very large repos — the picker only renders the first few matches. */
+const PROJECT_FILES_LIMIT = 20000;
+
+/**
+ * Every file of the current workspace, as workspace-relative paths, sorted alphabetically.
+ * Entries ending in "/" are directories, the same convention `fd` uses (and therefore Pi's
+ * own "@" completion); they are derived from the file paths, so an ignored directory never
+ * appears and no extra scan is needed.
+ *
+ * No cache here: the webview asks at most every 30 s (see `REFRESH_MS` in
+ * `public/file-mention.js`), which is far enough apart that a cache would never hit.
+ *
+ * Read-only: this only lists paths, it never opens or writes them.
+ */
+export async function listProjectFiles(): Promise<string[]> {
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  if (!folder) return [];
+
+  const byPath = (a: string, b: string) => a.localeCompare(b);
+
+  // `git ls-files` is the only way to honour `.gitignore` (VS Code's `findFiles` knows
+  // nothing about it and `findFiles2` with `useIgnoreFiles` is still a proposed API). It
+  // lists tracked files plus untracked ones that are not ignored. When git cannot answer —
+  // not a repository, git missing, several workspace folders — VS Code's own scan is used
+  // instead, so the picker still works, just without the ignore rules.
+  const gitFiles = await listGitFiles(folder.uri.fsPath);
+  if (gitFiles) {
+    // Sort and cap the files before deriving their directories, so a huge repository does
+    // not build and sort a set far beyond the limit.
+    return withDirectories(gitFiles.sort(byPath).slice(0, PROJECT_FILES_LIMIT)).sort(byPath);
+  }
+
+  // `undefined` excludes apply VS Code's own files.exclude / search.exclude,
+  // so node_modules and .git never reach the list.
+  const uris = await vscode.workspace.findFiles('**/*', undefined, PROJECT_FILES_LIMIT);
+  return withDirectories(uris.map(uri => vscode.workspace.asRelativePath(uri, false))).sort(byPath);
+}
+
+/** Add every parent directory of `files`, marked with a trailing "/". */
+function withDirectories(files: string[]): string[] {
+  const entries = new Set(files);
+  for (const file of files) {
+    let slash = file.lastIndexOf('/');
+    while (slash > 0) {
+      entries.add(`${file.slice(0, slash)}/`);
+      slash = file.lastIndexOf('/', slash - 1);
+    }
+  }
+  return [...entries];
+}
+
+/** Workspace-relative paths of every non-ignored file, or null when git cannot tell. */
+async function listGitFiles(root: string): Promise<string[] | null> {
+  if ((vscode.workspace.workspaceFolders?.length ?? 0) > 1) return null;
+
+  const git = (args: string[]) =>
+    execFileAsync('git', args, { cwd: root, maxBuffer: 64 * 1024 * 1024, timeout: 5000 })
+      .then(({ stdout }) => stdout.split('\0').filter(Boolean));
+
+  try {
+    // --cached: tracked files; --others + --exclude-standard: untracked, non-ignored
+    const files = await git(['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
+    // A file deleted from disk but not staged yet is still in the index, so it would be
+    // offered by the picker as a path that no longer exists. `-d` names exactly those.
+    const gone = new Set(await git(['ls-files', '-z', '-d']));
+    return gone.size ? files.filter(file => !gone.has(file)) : files;
+  } catch {
+    return null;
+  }
 }

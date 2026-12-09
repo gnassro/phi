@@ -50,6 +50,8 @@ type WebviewMessage =
   | { type: "set_label"; entryId: string; label: string }
   // Skills
   | { type: "get_skills" }
+  // Files
+  | { type: "get_project_files" }
   // Misc
   | { type: "open_url"; url: string }
   | { type: "open_file_picker" }
@@ -239,6 +241,7 @@ type ExtensionMessage =
   | { type: "open_tree" }
   | { type: "skills_data"; skills: Skill[] }
   | { type: "add_image_attachment"; data: string; mimeType: string }
+  | { type: "project_files"; files: string[] }
   | { type: "session_loading"; label: string };
 ```
 
@@ -419,6 +422,21 @@ Sends base64-encoded image data from the extension host to the webview for previ
 
 ```typescript
 { type: "add_image_attachment", data: "base64...", mimeType: "image/png" }
+```
+
+### `get_project_files` / `project_files`
+Feeds the `@` file picker of the composer with the files and directories of the current workspace.
+
+The host lists them with `git ls-files --cached --others --exclude-standard`, so files matched by `.gitignore` are never offered, and subtracts `git ls-files -d` so files deleted from disk but not staged yet are dropped (VS Code's `findFiles` reads no ignore files, and `findFiles2` with `useIgnoreFiles` is still proposed). Multi-root workspaces and non-repository folders fall back to `vscode.workspace.findFiles`, which honours `files.exclude` / `search.exclude` but not `.gitignore`.
+
+Paths are workspace-relative; the host sorts them and caps the files at 20 000 before their directories are derived, so the cut is deterministic. The picker re-ranks whatever it receives, so this order is not what the user sees. Directories end with `/` (the same convention `fd` uses for Pi's own completion) and come from the file paths, so an ignored directory never shows up. The picker asks for a fresh copy only every 30 s, so each request is scanned once.
+
+```typescript
+// Webview → Extension Host
+{ type: "get_project_files" }
+
+// Extension Host → Webview
+{ type: "project_files", files: ["src/app.ts", "src/", "public/style.css", …] }
 ```
 
 ---

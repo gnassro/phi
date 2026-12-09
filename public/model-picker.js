@@ -4,7 +4,8 @@
  * Manages the model dropdown, search, and selection.
  */
 import { VscodeIPC } from './vscode-ipc.js';
-import { clampMenuToViewport } from './dropdown-utils.js';
+import { PickerMenu } from './picker-menu.js';
+import { escapeHtml } from './html-utils.js';
 
 export class ModelPicker {
   constructor() {
@@ -22,7 +23,12 @@ export class ModelPicker {
     this.dropdown = document.getElementById('model-dropdown');
     this.dropdownBtn = document.getElementById('model-dropdown-btn');
     this.dropdownLabel = document.getElementById('model-dropdown-label');
-    this.dropdownMenu = document.getElementById('model-dropdown-menu');
+
+    this.menu = new PickerMenu(document.getElementById('model-dropdown-menu'), {
+      search: 'Search models…',
+      onRequestClose: () => this.close(),
+    });
+    this.menu.onQueryChange = () => { if (this.menu.isOpen()) this._renderItems(); };
 
     this._init();
   }
@@ -34,7 +40,7 @@ export class ModelPicker {
         this.onRequestLogin?.();
         return;
       }
-      if (!this.dropdownMenu.classList.contains('hidden')) { this.close(); return; }
+      if (this.menu.isOpen()) { this.close(); return; }
       VscodeIPC.send({ type: 'get_available_models' });
       this.dropdown._pendingOpen = true;
     });
@@ -62,10 +68,10 @@ export class ModelPicker {
   getCurrentModelId() { return this.currentModelId; }
   getContextWindowSize() { return this.contextWindowSize; }
 
-  isOpen() { return !this.dropdownMenu.classList.contains('hidden'); }
+  isOpen() { return this.menu.isOpen(); }
 
   close() {
-    this.dropdownMenu.classList.add('hidden');
+    this.menu.close();
     this.dropdown.classList.remove('open');
   }
 
@@ -98,58 +104,45 @@ export class ModelPicker {
   }
 
   _openDropdown() {
-    this.dropdownMenu.innerHTML = '';
-    const search = document.createElement('input');
-    search.className = 'model-dropdown-search';
-    search.placeholder = 'Search models…';
-    search.type = 'text';
-    this.dropdownMenu.appendChild(search);
-
-    const itemsContainer = document.createElement('div');
-    itemsContainer.className = 'model-dropdown-items';
-    this.dropdownMenu.appendChild(itemsContainer);
-
-    const renderItems = (filter) => {
-      itemsContainer.innerHTML = '';
-      const query = (filter || '').toLowerCase();
-      this.availableModels.forEach(m => {
-        const shortName = m.id.replace(/-\d{8}$/, '');
-        if (query && !shortName.toLowerCase().includes(query) && !(m.provider || '').toLowerCase().includes(query)) return;
-        const el = document.createElement('div');
-        el.className = `model-dropdown-item${m.id === this.currentModelId ? ' active' : ''}`;
-        const ctxK = m.contextWindow ? `${(m.contextWindow / 1000).toFixed(0)}k` : '';
-        const providerLabel = m.provider && m.provider !== 'anthropic' ? `<span class="model-dropdown-item-provider">${m.provider}</span>` : '';
-        el.innerHTML = `<span>${shortName}${providerLabel}</span><span class="model-dropdown-item-ctx">${ctxK}</span>`;
-        el.addEventListener('click', () => {
-          this.close();
-          VscodeIPC.send({ type: 'set_model', provider: m.provider, modelId: m.id });
-          this.currentModelId = m.id;
-          this._updateLabel();
-          if (m.contextWindow) {
-            this.contextWindowSize = m.contextWindow;
-            if (this.onContextWindowChange) this.onContextWindowChange(m.contextWindow);
-          }
-        });
-        itemsContainer.appendChild(el);
-      });
-    };
-
-    renderItems('');
-    search.addEventListener('input', () => renderItems(search.value));
-    search.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { this.close(); e.stopPropagation(); }
-      if (e.key === 'Enter') {
-        // preventDefault: the search input lives inside the chat <form>, so Enter
-        // would otherwise trigger implicit form submission and send the message.
-        e.preventDefault();
-        const first = itemsContainer.querySelector('.model-dropdown-item');
-        if (first) first.click();
-      }
-    });
-
-    this.dropdownMenu.classList.remove('hidden');
+    this._renderItems();
+    this.menu.open();
     this.dropdown.classList.add('open');
-    clampMenuToViewport(this.dropdownMenu);
-    requestAnimationFrame(() => search.focus());
+  }
+
+  /** Rows for the models matching the search field. */
+  _renderItems() {
+    const query = this.menu.getQuery().toLowerCase();
+
+    const items = [];
+    for (const model of this.availableModels) {
+      const shortName = model.id.replace(/-\d{8}$/, '');
+      const provider = model.provider || '';
+      if (query && !shortName.toLowerCase().includes(query) && !provider.toLowerCase().includes(query)) continue;
+
+      const providerTag = provider && provider !== 'anthropic'
+        ? `<span class="model-dropdown-item-provider">${escapeHtml(provider)}</span>`
+        : '';
+
+      items.push({
+        labelHtml: `${escapeHtml(shortName)}${providerTag}`,
+        meta: model.contextWindow ? `${(model.contextWindow / 1000).toFixed(0)}k` : '',
+        active: model.id === this.currentModelId,
+        onSelect: () => this._select(model),
+      });
+    }
+
+    // Same empty-result affordance as the "@" picker, with the wording Pi's /model uses
+    this.menu.setItems(items.length ? items : [{ message: this.availableModels.length ? 'No matching models' : 'No models available' }]);
+  }
+
+  _select(model) {
+    this.close();
+    VscodeIPC.send({ type: 'set_model', provider: model.provider, modelId: model.id });
+    this.currentModelId = model.id;
+    this._updateLabel();
+    if (model.contextWindow) {
+      this.contextWindowSize = model.contextWindow;
+      this.onContextWindowChange?.(model.contextWindow);
+    }
   }
 }

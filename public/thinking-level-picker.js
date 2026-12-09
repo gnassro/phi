@@ -6,22 +6,29 @@
  * and sends `set_thinking_level` on selection.
  */
 import { VscodeIPC } from './vscode-ipc.js';
-import { clampMenuToViewport } from './dropdown-utils.js';
+import { PickerMenu } from './picker-menu.js';
 
 export class ThinkingLevelPicker {
   constructor(rootId) {
     this.root = document.getElementById(rootId);
     this.btn = this.root.querySelector('.model-dropdown-btn');
     this.label = this.root.querySelector('.model-dropdown-label');
-    this.menu = this.root.querySelector('.model-dropdown-menu');
     this.currentLevel = 'off';
     this.availableLevels = [];
     this.btn.dataset.tooltip = 'Thinking: off';
 
+    this.menu = new PickerMenu(this.root.querySelector('.model-dropdown-menu'), {
+      onRequestClose: () => this.close(),
+    });
+
     this.btn.addEventListener('click', () => {
-      if (!this.menu.classList.contains('hidden')) { this.close(); return; }
+      if (this.menu.isOpen()) { this.close(); return; }
       this._open();
     });
+
+    // Same keys as the model and "@" lists: the button keeps the focus while the menu is
+    // open, so it forwards ↑/↓/Enter/Escape to the shared handler
+    this.root.addEventListener('keydown', (e) => this.menu.handleKeydown(e));
 
     document.addEventListener('click', (e) => {
       if (!this.root.contains(e.target)) this.close();
@@ -36,22 +43,22 @@ export class ThinkingLevelPicker {
     this.label.textContent = level;
     this.btn.dataset.tooltip = `Thinking: ${level}`;
     this.root.classList.toggle('off', level === 'off');
-    if (!this.menu.classList.contains('hidden')) this._open();
+    if (this.menu.isOpen()) this._open();
   }
 
   setAvailableLevels(levels) {
     if (!Array.isArray(levels)) return;
     this.availableLevels = levels;
     this._updateDisabled();
-    if (!this.menu.classList.contains('hidden')) this._open();
+    if (this.menu.isOpen()) this._open();
   }
 
   isOpen() {
-    return !this.menu.classList.contains('hidden');
+    return this.menu.isOpen();
   }
 
   close() {
-    this.menu.classList.add('hidden');
+    this.menu.close();
     this.root.classList.remove('open');
   }
 
@@ -64,21 +71,19 @@ export class ThinkingLevelPicker {
 
   _open() {
     const levels = this.availableLevels.length ? this.availableLevels : [this.currentLevel];
-    this.menu.innerHTML = '';
-    levels.forEach(level => {
-      const item = document.createElement('div');
-      item.className = `model-dropdown-item${level === this.currentLevel ? ' active' : ''}`;
-      item.textContent = level;
-      item.addEventListener('click', () => {
+
+    this.menu.setItems(levels.map(level => ({
+      label: level,
+      active: level === this.currentLevel,
+      onSelect: () => {
         this.close();
         if (level === this.currentLevel) return;
         this.setLevel(level);
         VscodeIPC.send({ type: 'set_thinking_level', level });
-      });
-      this.menu.appendChild(item);
-    });
-    this.menu.classList.remove('hidden');
+      },
+    })));
+
+    this.menu.open();
     this.root.classList.add('open');
-    clampMenuToViewport(this.menu);
   }
 }

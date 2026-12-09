@@ -4,6 +4,7 @@
 
 import { highlightRenderedCodeBlocks, renderMarkdown, renderUserMarkdown } from './markdown.js';
 import { icons } from './icons.js';
+import { escapeAttr, escapeHtml } from './html-utils.js';
 import { formatRelativeTime, sessionDisplayTitle, sessionModifiedAt } from './session-utils.js';
 
 export class MessageRenderer {
@@ -158,7 +159,7 @@ export class MessageRenderer {
 
     if (typeof message.content === 'string') {
       div._rawMarkdown = message.content;
-      contentHtml = isStreaming ? this.escapeHtml(message.content) : renderMarkdown(message.content);
+      contentHtml = isStreaming ? escapeHtml(message.content) : renderMarkdown(message.content);
     } else if (Array.isArray(message.content)) {
       // Raw text only — thinking blocks are deliberately excluded from copy
       div._rawMarkdown = message.content
@@ -167,7 +168,7 @@ export class MessageRenderer {
         .join('\n\n');
       for (const block of message.content) {
         if (block.type === 'text') {
-          contentHtml += isStreaming ? this.escapeHtml(block.text) : renderMarkdown(block.text);
+          contentHtml += isStreaming ? escapeHtml(block.text) : renderMarkdown(block.text);
         } else if (block.type === 'thinking') {
           thinkingBlocks.push(this.renderThinkingBlock(block.thinking));
         }
@@ -179,8 +180,7 @@ export class MessageRenderer {
     const isErrorOnly = hasError && !contentHtml && thinkingBlocks.length === 0;
 
     if (hasError) {
-      const escaped = this.escapeHtml(message.errorMessage);
-      contentHtml += `<div class="assistant-error" data-error="${escaped}">Error: ${escaped}</div>`;
+      contentHtml += `<div class="assistant-error" data-error="${escapeAttr(message.errorMessage)}">Error: ${escapeHtml(message.errorMessage)}</div>`;
     }
 
     // Usage/cost info
@@ -198,7 +198,7 @@ export class MessageRenderer {
       // Error-only: single row with error text + copy button at right
       div.innerHTML = `
         <div class="assistant-error-row">
-          <div class="assistant-error" data-error="${this.escapeHtml(message.errorMessage)}">Error: ${this.escapeHtml(message.errorMessage)}</div>
+          <div class="assistant-error" data-error="${escapeAttr(message.errorMessage)}">Error: ${escapeHtml(message.errorMessage)}</div>
           <button class="message-copy-btn" aria-label="Copy message">${copyBtnSvg}</button>
         </div>
       `;
@@ -480,12 +480,6 @@ export class MessageRenderer {
         }, 1500);
       });
     });
-  }
-
-  escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
   }
 
   scrollToBottom() {
