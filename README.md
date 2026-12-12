@@ -47,7 +47,7 @@ When the model thinks before responding, you see it. Collapsible thinking blocks
 
 ### 📂 Editor-Aware Context
 Phi knows what you're working on:
-- **Add selection to chat** — select code, press `⌘+` (Mac) / `Ctrl++` (Win/Linux), or right-click → "Phi: Add to Chat"
+- **Add selection to chat** — select code and click the `Phi: Add to Chat` action above your selection (toggleable via `phi.showSelectionAction`), press `⌘+` (Mac) / `Ctrl++` (Win/Linux), or right-click → "Phi: Add to Chat"
 - **Add file to chat** — right-click a file in Explorer → "Phi: Add File to Chat"
 - **Attach files** — click the 📎 button in the input area to attach images or any file type via the native file picker
 - **Mention files with `@`** — type `@` in the message box and pick a file or directory from the project; the text after the `@` filters the list (↑/↓ to navigate, Enter to pick, Tab / `→` / `›` to drill into a folder)
@@ -126,7 +126,7 @@ code --install-extension phi-agent-0.14.0.vsix
 |---|---|
 | Open Phi chat | `Cmd+Shift+L` / `Ctrl+Shift+L` |
 | Ask about selected code | Right-click → "Phi: Ask About Selection" |
-| Add selection to chat | Select code → `Cmd+Shift+=` |
+| Add selection to chat | Select code → click `Phi: Add to Chat` above selection, press `⌘+` / `Ctrl++`, or right-click → "Phi: Add to Chat" |
 | Add file to chat | Right-click file in Explorer → "Phi: Add File to Chat" |
 | Attach files | Click 📎 in the input area (images + any file type) |
 | Mention a project file or directory | Type `@` in the message box → filter by typing → `↑`/`↓` → `Enter` to pick (`Tab` / `→` / `›` to open a folder) |

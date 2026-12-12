@@ -256,6 +256,8 @@ This file tracks all tasks for the Phi project.
 - [x] Image paste: added missing `e.preventDefault()` to prevent double-paste
 - [x] Stray `w` character in app.js line 8 caused entire webview JS to fail silently — removed
 - [x] Mic/voice button removed — Web Speech API not available in VS Code webviews (Electron limitation)
+- [x] Unclickable end-of-line `Chat ⌘+` selection decoration replaced with a single-click `CodeLens` above the selection (`$(comment-discussion) Phi: Add to Chat (⌘+)` / `(Ctrl++)`), fixing broken clicks, adding Phi branding, fixing Windows/Linux shortcut text, and adding `phi.showSelectionAction` setting
+- [x] First-open `add_context` / `prefill_input` race fixed via `PanelManager.sendWhenReady()` / `markReady()` flushing after initial `sync`
 
 ### Context Ref Display ✅
 - [x] File and directory path references in rendered messages show name only (with file or folder icon)
@@ -337,7 +339,8 @@ This file tracks all tasks for the Phi project.
 - [x] Tree CSS using `--vscode-*` variables
 
 ### Context Integration (Add to Chat) ✅
-- [x] `phi.addSelectionToChat` command — adds selected code as context chip in chat
+- [x] `phi.addSelectionToChat` command — adds selected code as context chip in chat (accepts CodeLens selection fallback)
+- [x] Clickable `CodeLens` above selected code: `$(comment-discussion) Phi: Add to Chat (⌘+)` (macOS) / `(Ctrl++)` (Windows/Linux), debounced on drag, cleared immediately on deselect, toggleable via `phi.showSelectionAction` setting
 - [x] `phi.addFileToChat` command — adds file content as context chip in chat (explorer right-click)
 - [x] Editor right-click context menu: "Phi: Add to Chat" (when selection exists)
 - [x] Explorer right-click context menu: "Phi: Add File to Chat" (files only, not folders)

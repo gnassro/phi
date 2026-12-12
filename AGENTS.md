@@ -392,6 +392,10 @@ Full reference: `docs/pi-sdk.md`
 
 39. **HTML escaping has exactly one home: `public/html-utils.js`.** `escapeHtml()` for text between tags, `escapeAttr()` for text inside a double-quoted attribute value. Never re-add a local `escapeHtml`/`_esc` helper: the copies drifted (only some escaped `"`), which is why session titles and skill names could break their own attributes.
 
+40. **Clickable editor selection actions use `CodeLens`, never `TextEditorDecorationType`.** VS Code's `createTextEditorDecorationType` (`after` pseudo-element) cannot receive click events — even with `cursor: pointer`, clicking it just moves the text caret and clears the selection. Use `vscode.languages.registerCodeLensProvider` anchored above `selection.start.line` (gated by `phi.showSelectionAction`) for a native single-click action across macOS, Windows, and Linux.
+
+41. **Queue command-driven webview messages with `PanelManager.sendWhenReady()`.** Commands that reveal the Phi view and immediately post composer updates (`add_context`, `prefill_input`) can run before the webview finishes booting on first open. Calling `PanelManager.send()` directly drops the message or lets the initial `sync`'s `chatInput.clear()` wipe it. `PanelManager.sendWhenReady()` queues messages until `IpcBridge` calls `PanelManager.markReady()` right after `sendSync()` on `request_sync`.
+
 ---
 
 ## Styling Rules

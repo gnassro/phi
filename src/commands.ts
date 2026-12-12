@@ -354,6 +354,17 @@ async function confirmProviderCredentialAction(
   return confirmed === actionLabel;
 }
 
+function isSelectionContextBlock(value: unknown): value is EditorContext.SelectionContextBlock {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    candidate.type === 'selection' &&
+    typeof candidate.filePath === 'string' &&
+    typeof candidate.startLine === 'number' &&
+    typeof candidate.endLine === 'number'
+  );
+}
+
 /**
  * registerCommands
  *
@@ -373,14 +384,16 @@ export function registerCommands(ctx: vscode.ExtensionContext): void {
 
   // ── phi.addSelectionToChat ────────────────────────────────────────────────
   ctx.subscriptions.push(
-    vscode.commands.registerCommand('phi.addSelectionToChat', () => {
-      const contextBlock = EditorContext.buildSelectionContext();
+    vscode.commands.registerCommand('phi.addSelectionToChat', (fallbackContext?: unknown) => {
+      const contextBlock =
+        EditorContext.buildSelectionContext() ??
+        (isSelectionContextBlock(fallbackContext) ? fallbackContext : null);
       if (!contextBlock) {
         vscode.window.showInformationMessage('[Phi] Select some code first.');
         return;
       }
       PanelManager.openPanel();
-      PanelManager.send({ type: 'add_context', context: contextBlock });
+      void PanelManager.sendWhenReady({ type: 'add_context', context: contextBlock });
     })
   );
 
@@ -401,7 +414,7 @@ export function registerCommands(ctx: vscode.ExtensionContext): void {
         return;
       }
       PanelManager.openPanel();
-      PanelManager.send({ type: 'add_context', context: contextBlock });
+      void PanelManager.sendWhenReady({ type: 'add_context', context: contextBlock });
     })
   );
 
@@ -416,7 +429,7 @@ export function registerCommands(ctx: vscode.ExtensionContext): void {
         return;
       }
       PanelManager.openPanel();
-      PanelManager.send({ type: 'prefill_input', text: selectionPrompt });
+      void PanelManager.sendWhenReady({ type: 'prefill_input', text: selectionPrompt });
     })
   );
 

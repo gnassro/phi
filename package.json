@@ -151,6 +151,11 @@
           "type": "boolean",
           "default": true,
           "description": "Automatically send editor context (active file, selection) to Pi when opening the chat panel."
+        },
+        "phi.showSelectionAction": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a clickable \"Phi: Add to Chat\" action above selected code in the editor."
         }
       }
     }

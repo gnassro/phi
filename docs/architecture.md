@@ -104,13 +104,14 @@ Responsibilities:
 **Key rule:** This is the ONLY file that imports from `@earendil-works/pi-coding-agent`.
 
 ### `src/panel-manager.ts`
-Manages the VS Code `WebviewPanel`.
+Manages the VS Code `WebviewViewProvider` (`phi.chatView`).
 
 Responsibilities:
-- `openPanel()` — creates a new panel OR reveals the existing one (only one panel at a time)
-- `getPanel()` — returns current panel (may be undefined)
-- `send(message)` — sends a message to the webview
-- Handles `onDidDispose` to clean up panel reference
+- `openPanel()` — reveals/focuses the Phi sidebar view
+- `getView()` — returns current view (may be null)
+- `send(message)` — sends a message to the webview immediately if resolved
+- `sendWhenReady(message)` / `markReady()` — queues command-driven messages (such as `add_context` and `prefill_input`) until the webview completes its initial `request_sync` handshake so first-open commands aren't dropped or cleared by the initial `sync`
+- Handles `onDidDispose` to clean up view reference and pending queue
 - Sets up Content Security Policy in webview HTML
 - Loads `public/` assets from `extensionUri`
 
@@ -128,9 +129,11 @@ Responsibilities:
 Reads VS Code editor state. **Read-only. Never writes.**
 
 Responsibilities:
-- `getActiveFileContext()` — returns current file path + full content
-- `getSelectionContext()` — returns selected text + file + line range
-- `getDiagnosticsContext()` — returns all errors/warnings in workspace
+- `registerSelectionAction()` — registers a clickable `CodeLensProvider` (`$(comment-discussion) Phi: Add to Chat (⌘+)` on macOS / `(Ctrl++)` on Windows/Linux) above the active non-whitespace text selection in `file` / `vscode-remote` editors; debounced on selection changes, cleared immediately on deselect, and toggleable live via `phi.showSelectionAction`
+- `getContext()` — returns current file path, language, selection, and workspace diagnostics
+- `buildSelectionContext()` / `buildSelectionContextFor(doc, sel)` — builds a lightweight workspace-relative selection reference (`filePath`, `startLine`, `endLine`)
+- `buildFileContext(uri)` — builds a lightweight workspace-relative file reference
+- `buildSelectionPrompt()` — formats the current selection into a prefilled prompt string
 - `listProjectFiles()` — returns the workspace files and their directories for the `@` picker, skipping what `.gitignore` excludes.
 - `watchSelection(callback)` — fires callback when user changes selection
 - `watchDiagnostics(callback)` — fires callback when errors change
