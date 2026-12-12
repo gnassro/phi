@@ -398,6 +398,8 @@ Full reference: `docs/pi-sdk.md`
 
 42. **Never assign `undefined` to `session.state.model`.** Pi `1.9.1+` added `AgentSession._promptModel()`, which destructures `{ id, name, provider }` from `this.agent.state.model` whenever the system prompt is read or rebuilt (including asynchronous MCP tool registrations). Upstream `pi-agent-core` always initializes `state.model` to `DEFAULT_MODEL` (`provider: "unknown"`), never `undefined`. When zero authenticated models remain, assign `UNAUTHENTICATED_MODEL_SENTINEL` in `src/agent-manager.ts` instead of `undefined` so `resolveCurrentAvailableModel()` still returns `null` without risking a `TypeError`.
 
+43. **Never use `--vscode-progressBar-background` as a muted or empty bar track.** In VS Code themes, `--vscode-progressBar-background` is the *filled* progress accent (bright blue, matching `--vscode-focusBorder`), not an empty track. Using it behind a transparent "Available" segment made free context look identical to the Input segment; use a low-opacity foreground mix (such as `color-mix(in srgb, var(--vscode-descriptionForeground) 30%, transparent)`) shared between the bar track and its legend dot instead.
+
 ---
 
 ## Styling Rules

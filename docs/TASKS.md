@@ -161,6 +161,7 @@ This file tracks all tasks for the Phi project.
 - [x] Stacked bar: Cached | Input | Available
 - [x] Legend with token counts
 - [x] Footer: "X% used — Xk / Xk tokens"
+- [x] Fix Available bar color (muted track matching the legend dot instead of `--vscode-progressBar-background`), add `3px` min-width for small non-zero segments, switch bar tooltips to `data-tooltip-float`, and live-refresh when open
 
 #### Command Palette ✅
 - [x] Command palette reuses the settings/skills modal shell (overlay, header, close button)

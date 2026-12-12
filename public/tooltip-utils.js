@@ -103,6 +103,6 @@ function showFloatTooltip(trigger) {
   floatEl.style.left = `${left}px`;
 }
 
-function hideFloatTooltip() {
+export function hideFloatTooltip() {
   floatEl?.classList.remove('visible');
 }
