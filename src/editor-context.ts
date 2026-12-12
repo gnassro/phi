@@ -44,6 +44,13 @@ export interface DiagnosticItem {
   severity: 'error' | 'warning';
 }
 
+export interface SelectionContextBlock {
+  type: 'selection';
+  filePath: string;
+  startLine: number;
+  endLine: number;
+}
+
 export interface EditorContextShape {
   file: string | null;
   language: string | null;
@@ -56,65 +63,182 @@ export interface EditorContextShape {
 let selectionDebounce: ReturnType<typeof setTimeout> | null = null;
 let diagnosticsDebounce: ReturnType<typeof setTimeout> | null = null;
 
-// ─── Floating "Chat ⌘L" button decoration ────────────────────────────────────
+// ─── Clickable "Phi: Add to Chat" CodeLens on text selection ──────────────────
+//
+// VS Code text editor decorations (`::after`) cannot handle clicks, so clicking
+// an inline pill only moved the caret and cleared the selection. A CodeLens
+// anchored above the first selected line is natively single-clickable across
+// macOS, Windows, and Linux.
 
 const isMac = process.platform === 'darwin';
-const shortcutHint = isMac ? '⌘+' : 'Ctrl+';
+const SELECTION_SHORTCUT_LABEL = isMac ? '⌘+' : 'Ctrl++';
+const SELECTION_CODELENS_TITLE = `$(comment-discussion) Phi: Add to Chat (${SELECTION_SHORTCUT_LABEL})`;
+const SELECTION_CODELENS_DEBOUNCE_MS = 250;
+const SUPPORTED_SELECTION_SCHEMES = new Set(['file', 'vscode-remote']);
 
-const chatButtonDecoration = vscode.window.createTextEditorDecorationType({
-  after: {
-    contentText: ` Chat ${shortcutHint} `,
-    backgroundColor: new vscode.ThemeColor('toolbar.activeBackground'),
-    color: new vscode.ThemeColor('editorWidget.foreground'),
-    margin: '0 0 0 16px',
-    // textDecoration hack for CSS properties VS Code doesn't expose directly
-    textDecoration: `none;
-      border-radius: 5px;
-      padding: 2px 8px;
-      font-size: 11px;
-      font-family: system-ui, -apple-system, sans-serif;
-      border: 1px solid var(--vscode-widget-border, rgba(127,127,127,0.25));
-      cursor: pointer;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.2);`,
-  },
-});
+interface ActiveSelectionLens {
+  uri: string;
+  line: number;
+  context: SelectionContextBlock;
+}
 
-let chatButtonDebounce: ReturnType<typeof setTimeout> | null = null;
+function isSelectionActionEnabled(): boolean {
+  return vscode.workspace.getConfiguration('phi').get<boolean>('showSelectionAction', true);
+}
 
 /**
- * Register the floating "Chat ⌘L" button that appears near text selections.
+ * Register a clickable "Phi: Add to Chat" CodeLens directly above the active
+ * text selection. Controlled by the `phi.showSelectionAction` setting.
  * Returns disposables to push into extension context subscriptions.
  */
-export function registerSelectionButton(): vscode.Disposable[] {
-  const onSelectionChange = vscode.window.onDidChangeTextEditorSelection((e) => {
-    if (chatButtonDebounce) clearTimeout(chatButtonDebounce);
-    chatButtonDebounce = setTimeout(() => {
-      const editor = e.textEditor;
-      const sel = editor.selection;
+export function registerSelectionAction(): vscode.Disposable[] {
+  const onDidChangeCodeLenses = new vscode.EventEmitter<void>();
+  let activeSelection: ActiveSelectionLens | null = null;
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
-      if (sel.isEmpty) {
-        editor.setDecorations(chatButtonDecoration, []);
+  const clearPending = () => {
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+  };
+
+  const clearActive = () => {
+    clearPending();
+    if (activeSelection !== null) {
+      activeSelection = null;
+      onDidChangeCodeLenses.fire();
+    }
+  };
+
+  const updateFromEditor = (editor: vscode.TextEditor | undefined, immediate: boolean) => {
+    if (!isSelectionActionEnabled() || !editor) {
+      clearActive();
+      return;
+    }
+
+    if (!SUPPORTED_SELECTION_SCHEMES.has(editor.document.uri.scheme)) {
+      clearActive();
+      return;
+    }
+
+    const sel = editor.selection;
+    if (sel.isEmpty) {
+      // Clear immediately on deselect so the CodeLens doesn't linger
+      clearActive();
+      return;
+    }
+
+    const applySelection = () => {
+      debounceTimer = null;
+      if (!isSelectionActionEnabled()) {
+        clearActive();
+        return;
+      }
+      const currentEditor = vscode.window.activeTextEditor;
+      if (!currentEditor || currentEditor.document.uri.toString() !== editor.document.uri.toString()) {
+        clearActive();
         return;
       }
 
-      // Place the button at the end of the selection's last line
-      const endLine = sel.end.line;
-      const lineLen = editor.document.lineAt(endLine).text.length;
-      const pos = new vscode.Position(endLine, lineLen);
-      editor.setDecorations(chatButtonDecoration, [
-        { range: new vscode.Range(pos, pos) },
-      ]);
-    }, 150);
+      const currentSel = currentEditor.selection;
+      const context = buildSelectionContextFor(currentEditor.document, currentSel);
+      if (!context) {
+        clearActive();
+        return;
+      }
+
+      const next: ActiveSelectionLens = {
+        uri: currentEditor.document.uri.toString(),
+        line: currentSel.start.line,
+        context,
+      };
+
+      const unchanged =
+        activeSelection !== null &&
+        activeSelection.uri === next.uri &&
+        activeSelection.line === next.line &&
+        activeSelection.context.filePath === next.context.filePath &&
+        activeSelection.context.startLine === next.context.startLine &&
+        activeSelection.context.endLine === next.context.endLine;
+
+      if (unchanged) return;
+
+      activeSelection = next;
+      onDidChangeCodeLenses.fire();
+    };
+
+    clearPending();
+    if (immediate) {
+      applySelection();
+    } else {
+      debounceTimer = setTimeout(applySelection, SELECTION_CODELENS_DEBOUNCE_MS);
+    }
+  };
+
+  const provider: vscode.CodeLensProvider = {
+    onDidChangeCodeLenses: onDidChangeCodeLenses.event,
+    provideCodeLenses(document: vscode.TextDocument): vscode.CodeLens[] {
+      if (!isSelectionActionEnabled()) return [];
+      if (!activeSelection || document.uri.toString() !== activeSelection.uri) {
+        return [];
+      }
+
+      const line = Math.min(activeSelection.line, Math.max(0, document.lineCount - 1));
+      const range = new vscode.Range(line, 0, line, 0);
+      return [
+        new vscode.CodeLens(range, {
+          title: SELECTION_CODELENS_TITLE,
+          tooltip: 'Add selected code to Phi Chat',
+          command: 'phi.addSelectionToChat',
+          arguments: [activeSelection.context],
+        }),
+      ];
+    },
+  };
+
+  const selector: vscode.DocumentSelector = [
+    { scheme: 'file' },
+    { scheme: 'vscode-remote' },
+  ];
+
+  const providerRegistration = vscode.languages.registerCodeLensProvider(selector, provider);
+
+  const onSelectionChange = vscode.window.onDidChangeTextEditorSelection((e) => {
+    // Only track the active editor
+    if (e.textEditor !== vscode.window.activeTextEditor) return;
+    updateFromEditor(e.textEditor, false);
   });
 
   const onEditorChange = vscode.window.onDidChangeActiveTextEditor((editor) => {
-    // Clear decoration when switching editors
-    if (editor) {
-      editor.setDecorations(chatButtonDecoration, []);
+    updateFromEditor(editor, true);
+  });
+
+  const onConfigChange = vscode.workspace.onDidChangeConfiguration((e) => {
+    if (!e.affectsConfiguration('phi.showSelectionAction')) return;
+    if (!isSelectionActionEnabled()) {
+      clearActive();
+    } else {
+      updateFromEditor(vscode.window.activeTextEditor, true);
     }
   });
 
-  return [chatButtonDecoration, onSelectionChange, onEditorChange];
+  const cleanupDisposable = new vscode.Disposable(() => {
+    clearPending();
+    activeSelection = null;
+  });
+
+  // Pick up any text already selected when Phi finishes activating
+  updateFromEditor(vscode.window.activeTextEditor, true);
+
+  return [
+    providerRegistration,
+    onDidChangeCodeLenses,
+    onSelectionChange,
+    onEditorChange,
+    onConfigChange,
+    cleanupDisposable,
+  ];
 }
 
 /**
@@ -230,35 +354,33 @@ export function buildSelectionPrompt(): string | null {
 }
 
 /**
+ * Build a context block object from an explicit document and selection.
+ * Returns null if the selection is empty or whitespace-only.
+ */
+export function buildSelectionContextFor(
+  document: vscode.TextDocument,
+  selection: vscode.Selection
+): SelectionContextBlock | null {
+  if (selection.isEmpty) return null;
+  if (document.getText(selection).trim().length === 0) return null;
+
+  return {
+    type: 'selection',
+    filePath: vscode.workspace.asRelativePath(document.uri, false),
+    startLine: selection.start.line + 1, // convert 0-based to 1-based
+    endLine: selection.end.line + 1,
+  };
+}
+
+/**
  * Build a context block object from the current selection.
  * Used by "phi.addSelectionToChat" to insert a lightweight reference in the chat input.
  * Only sends path + line numbers — Pi can read the file itself.
  */
-export function buildSelectionContext(): {
-  type: 'selection';
-  filePath: string;
-  startLine: number;
-  endLine: number;
-} | null {
-  const ctx = getContext();
-  if (!ctx.file || !ctx.selection) return null;
-
-  // Make path workspace-relative for display
-  const workspaceFolders = vscode.workspace.workspaceFolders;
-  let displayPath = ctx.file;
-  if (workspaceFolders?.[0]) {
-    const root = workspaceFolders[0].uri.fsPath;
-    if (ctx.file.startsWith(root)) {
-      displayPath = ctx.file.substring(root.length + 1);
-    }
-  }
-
-  return {
-    type: 'selection',
-    filePath: displayPath,
-    startLine: ctx.selection.startLine,
-    endLine: ctx.selection.endLine,
-  };
+export function buildSelectionContext(): SelectionContextBlock | null {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor) return null;
+  return buildSelectionContextFor(editor.document, editor.selection);
 }
 
 /**

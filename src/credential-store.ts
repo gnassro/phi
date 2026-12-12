@@ -167,11 +167,17 @@ export class FileCredentialStore {
  * Legacy login callbacks used by the old AuthStorage.login() pattern.
  * Used by the adapter to bridge between old callbacks and new AuthInteraction.
  */
+export interface LegacyLoginInfoLink {
+  url: string;
+  label?: string;
+}
+
 export interface LegacyLoginCallbacks {
   onAuth: (info: { url: string; instructions?: string }) => void;
   onPrompt: (prompt: { message: string; placeholder?: string; allowEmpty?: boolean }) => Promise<string>;
   onProgress?: (message: string) => void;
-  onManualCodeInput?: () => Promise<string>;
+  onInfo?: (info: { message: string; links?: ReadonlyArray<LegacyLoginInfoLink> }) => void;
+  onManualCodeInput?: (prompt: { message: string; placeholder?: string }) => Promise<string>;
   signal?: AbortSignal;
 }
 
@@ -233,7 +239,11 @@ export class LegacyLoginAdapter {
         } else if (event.type === 'progress') {
           this.callbacks.onProgress?.(event.message);
         } else if (event.type === 'info') {
-          if (event.message) this.callbacks.onProgress?.(event.message);
+          if (this.callbacks.onInfo) {
+            this.callbacks.onInfo({ message: event.message, links: event.links });
+          } else if (event.message) {
+            this.callbacks.onProgress?.(event.message);
+          }
         }
       },
     };
@@ -266,7 +276,10 @@ export class LegacyLoginAdapter {
 
       // Trigger the legacy manual code input
       if (this.callbacks.onManualCodeInput) {
-        this.callbacks.onManualCodeInput()
+        this.callbacks.onManualCodeInput({
+          message: prompt.message,
+          placeholder: prompt.placeholder,
+        })
           .then((code) => {
             if (this.manualResolve) {
               this.manualResolve(code);

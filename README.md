@@ -14,7 +14,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/VS%20Code-^1.85.0-007ACC?logo=visual-studio-code" alt="VS Code">
-  <img src="https://img.shields.io/badge/Pi%20SDK-1.8.0-purple" alt="Pi SDK">
+  <img src="https://img.shields.io/badge/Pi%20SDK-1.10.0-purple" alt="Pi SDK">
   <img src="https://img.shields.io/badge/TypeScript-ESM-3178C6?logo=typescript" alt="TypeScript">
   <img src="https://img.shields.io/badge/vibe-coded%20🤙-ff69b4" alt="Vibe Coded">
   <img src="https://img.shields.io/badge/PRs-welcome-brightgreen" alt="PRs Welcome">
@@ -47,7 +47,7 @@ When the model thinks before responding, you see it. Collapsible thinking blocks
 
 ### 📂 Editor-Aware Context
 Phi knows what you're working on:
-- **Add selection to chat** — select code, press `⌘+` (Mac) / `Ctrl++` (Win/Linux), or right-click → "Phi: Add to Chat"
+- **Add selection to chat** — select code and click the `Phi: Add to Chat` action above your selection (toggleable via `phi.showSelectionAction`), press `⌘+` (Mac) / `Ctrl++` (Win/Linux), or right-click → "Phi: Add to Chat"
 - **Add file to chat** — right-click a file in Explorer → "Phi: Add File to Chat"
 - **Attach files** — click the 📎 button in the input area to attach images or any file type via the native file picker
 - **Mention files with `@`** — type `@` in the message box and pick a file or directory from the project; the text after the `@` filters the list (↑/↓ to navigate, Enter to pick, Tab / `→` / `›` to drill into a folder)
@@ -126,7 +126,7 @@ code --install-extension phi-agent-0.14.0.vsix
 |---|---|
 | Open Phi chat | `Cmd+Shift+L` / `Ctrl+Shift+L` |
 | Ask about selected code | Right-click → "Phi: Ask About Selection" |
-| Add selection to chat | Select code → `Cmd+Shift+=` |
+| Add selection to chat | Select code → click `Phi: Add to Chat` above selection, press `⌘+` / `Ctrl++`, or right-click → "Phi: Add to Chat" |
 | Add file to chat | Right-click file in Explorer → "Phi: Add File to Chat" |
 | Attach files | Click 📎 in the input area (images + any file type) |
 | Mention a project file or directory | Type `@` in the message box → filter by typing → `↑`/`↓` → `Enter` to pick (`Tab` / `→` / `›` to open a folder) |
@@ -285,9 +285,9 @@ The Pi SDK runs in the same Node.js process as the extension host — no externa
 | [**Pi**](https://github.com/badlogic/pi-mono) | The CLI AI coding agent (`pi` command) |
 | **Phi** | A VS Code extension that brings Pi into the editor |
 
-Phi uses the [Pi SDK](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) (`@earendil-works/pi-coding-agent@1.5.2`) to run the agent directly inside VS Code's extension host.
+Phi uses the [Pi SDK](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) (`@earendil-works/pi-coding-agent@1.10.0`) to run the agent directly inside VS Code's extension host.
 
-> **Pi SDK compatibility:** Phi is built and tested against Pi SDK `1.5.2`. Newer versions may work but are not guaranteed until tested.
+> **Pi SDK compatibility:** Phi is built and tested against Pi SDK `1.10.0`. Newer versions may work but are not guaranteed until tested.
 
 ---
 

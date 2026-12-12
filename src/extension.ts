@@ -19,7 +19,7 @@ import * as EnvManager from './env-manager.js';
  *  5. Initialize AgentManager (boots the Pi SDK runtime)
  *  6. Wire Pi events → IpcBridge → Webview
  *  7. Push a fresh sync now that the runtime exists
- *  8. Register the floating "Chat ⌘+" button on text selection
+ *  8. Register the clickable "Phi: Add to Chat" CodeLens on text selection
  *  9. Add the status bar button
  * 10. Move Phi to the secondary sidebar on first activation
  * 11. Watch for workspace folder changes
@@ -68,12 +68,13 @@ export async function activate(ctx: vscode.ExtensionContext): Promise<void> {
   });
 
   // 7. The webview may already have synced while there was no runtime (empty
-  // state). Push the real state now that the resumed session exists.
-  IpcBridge.sendSync();
+  // state). Push the real state now that the resumed session exists, keeping
+  // any draft or context chip the user already attached while Pi was booting.
+  IpcBridge.sendSync({ preserveDraft: true });
 
-  // 8. Register floating "Chat ⌘+" button on text selection
-  const selectionButtonDisposables = EditorContext.registerSelectionButton();
-  ctx.subscriptions.push(...selectionButtonDisposables);
+  // 8. Register clickable "Phi: Add to Chat" CodeLens on text selection
+  const selectionActionDisposables = EditorContext.registerSelectionAction();
+  ctx.subscriptions.push(...selectionActionDisposables);
 
   // 9. Add a status bar button to quickly open Phi chat
   const statusBarItem = vscode.window.createStatusBarItem(

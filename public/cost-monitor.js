@@ -5,6 +5,7 @@
  */
 
 import { icons } from './icons.js';
+import { hideFloatTooltip } from './tooltip-utils.js';
 
 export class CostMonitor {
   constructor() {
@@ -30,17 +31,18 @@ export class CostMonitor {
     // this click must reach them. The document handler below keeps the popup open.
     this.tokenUsageEl.addEventListener('click', () => {
       if (this.contextViz.classList.contains('hidden')) {
+        if (!this.lastUsage || !this.contextWindowSize) return;
         this._updateContextViz();
         this.contextViz.classList.remove('hidden');
       } else {
-        this.contextViz.classList.add('hidden');
+        this._hideContextViz();
       }
     });
 
     document.addEventListener('click', (e) => {
       if (this.contextViz.classList.contains('hidden')) return;
       if (this.contextViz.contains(e.target) || this.tokenUsageEl.contains(e.target)) return;
-      this.contextViz.classList.add('hidden');
+      this._hideContextViz();
     });
 
     // The percentage only squeezes the selectors when it has nowhere else to sit
@@ -132,15 +134,25 @@ export class CostMonitor {
       if (pct >= 80) this.tokenUsageEl.classList.add('critical');
       else if (pct >= 60) this.tokenUsageEl.classList.add('warning');
       this.tokenUsageEl.setAttribute('aria-label', `Context ${pct}% used`);
+      if (!this.contextViz.classList.contains('hidden')) {
+        this._updateContextViz();
+      }
     } else if (this.lastInputTokens > 0) {
       this.tokenUsageEl.innerHTML = `<span class="ctx-pct">${(this.lastInputTokens / 1000).toFixed(1)}k</span>${icons.donut(0)}`;
       this.tokenUsageEl.classList.add('visible');
       this.tokenUsageEl.classList.remove('warning', 'critical');
+      this._hideContextViz();
     } else {
       this.tokenUsageEl.classList.remove('visible', 'warning', 'critical');
       this.tokenUsageEl.innerHTML = '';
-      this.contextViz.classList.add('hidden');
+      this._hideContextViz();
     }
+  }
+
+  _hideContextViz() {
+    if (this.contextViz.classList.contains('hidden')) return;
+    this.contextViz.classList.add('hidden');
+    hideFloatTooltip();
   }
 
   _formatTokens(n) {
@@ -162,14 +174,19 @@ export class CostMonitor {
       { label: 'Available', tokens: free, color: 'free' },
     ];
 
+    if (this.contextBar.matches(':hover')) hideFloatTooltip();
     this.contextBar.innerHTML = '';
+    const scaleBase = Math.max(this.contextWindowSize, totalUsed);
     for (const seg of segments) {
       if (seg.tokens <= 0) continue;
-      const pct = (seg.tokens / this.contextWindowSize) * 100;
       const el = document.createElement('div');
       el.className = `context-bar-segment ${seg.color}`;
-      el.style.width = `${pct}%`;
-      el.title = `${seg.label}: ${this._formatTokens(seg.tokens)}`;
+      if (seg.color !== 'free') {
+        const pct = (seg.tokens / scaleBase) * 100;
+        el.style.width = `${pct}%`;
+      }
+      // Floating tooltip (data-tooltip-float) avoids clipping by .context-bar's overflow: hidden
+      el.dataset.tooltipFloat = `${seg.label}: ${this._formatTokens(seg.tokens)}`;
       this.contextBar.appendChild(el);
     }
 

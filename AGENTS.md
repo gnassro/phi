@@ -298,7 +298,7 @@ Full reference: `docs/pi-sdk.md`
 
 10. **Initialize `EnvManager` before `AgentManager`.** Phi-local provider env vars must be applied to `process.env` before the Pi SDK runtime/model registry initializes.
 
-11. **After auth changes, reconcile the active model before refreshing the UI.** Logout/API-key removal can invalidate the current model. Switch to another available model if possible; otherwise clear `session.state.model` so the header falls back to Login/Setup instead of showing a stale provider.
+11. **After auth changes, reconcile the active model before refreshing the UI.** Logout/API-key removal can invalidate the current model. Switch to another available model if possible; otherwise reset `session.state.model` to the unauthenticated `unknown` sentinel (matching `pi-agent-core`'s `DEFAULT_MODEL`, never `undefined`) so the header falls back to Login/Setup without breaking `1.9.1+`'s `AgentSession._promptModel()`.
 
 ---
 
@@ -391,6 +391,14 @@ Full reference: `docs/pi-sdk.md`
 38. **`findFiles` does not read `.gitignore`.** For "every project file" use `git ls-files -z --cached --others --exclude-standard` in the workspace root (fast, honours ignore rules, includes untracked non-ignored files) and fall back to `vscode.workspace.findFiles` when git cannot answer. `findFiles2` with `useIgnoreFiles` is proposed-only and cannot be used on stable VS Code. Subtract `git ls-files -d` so files deleted but not staged yet are not offered.
 
 39. **HTML escaping has exactly one home: `public/html-utils.js`.** `escapeHtml()` for text between tags, `escapeAttr()` for text inside a double-quoted attribute value. Never re-add a local `escapeHtml`/`_esc` helper: the copies drifted (only some escaped `"`), which is why session titles and skill names could break their own attributes.
+
+40. **Clickable editor selection actions use `CodeLens`, never `TextEditorDecorationType`.** VS Code's `createTextEditorDecorationType` (`after` pseudo-element) cannot receive click events — even with `cursor: pointer`, clicking it just moves the text caret and clears the selection. Use `vscode.languages.registerCodeLensProvider` anchored above `selection.start.line` (gated by `phi.showSelectionAction`) for a native single-click action across macOS, Windows, and Linux.
+
+41. **Queue command-driven webview messages with `PanelManager.sendWhenReady()`.** Commands that reveal the Phi view and immediately post composer updates (`add_context`, `prefill_input`) can run before the webview finishes booting on first open. Calling `PanelManager.send()` directly drops the message or lets the initial `sync`'s `chatInput.clear()` wipe it. `PanelManager.sendWhenReady()` queues messages until `IpcBridge` calls `PanelManager.markReady()` right after `sendSync()` on `request_sync`.
+
+42. **Never assign `undefined` to `session.state.model`.** Pi `1.9.1+` added `AgentSession._promptModel()`, which destructures `{ id, name, provider }` from `this.agent.state.model` whenever the system prompt is read or rebuilt (including asynchronous MCP tool registrations). Upstream `pi-agent-core` always initializes `state.model` to `DEFAULT_MODEL` (`provider: "unknown"`), never `undefined`. When zero authenticated models remain, assign `UNAUTHENTICATED_MODEL_SENTINEL` in `src/agent-manager.ts` instead of `undefined` so `resolveCurrentAvailableModel()` still returns `null` without risking a `TypeError`.
+
+43. **Never use `--vscode-progressBar-background` as a muted or empty bar track.** In VS Code themes, `--vscode-progressBar-background` is the *filled* progress accent (bright blue, matching `--vscode-focusBorder`), not an empty track. Using it behind a transparent "Available" segment made free context look identical to the Input segment; use a low-opacity foreground mix (such as `color-mix(in srgb, var(--vscode-descriptionForeground) 30%, transparent)`) shared between the bar track and its legend dot instead.
 
 ---
 

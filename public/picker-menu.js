@@ -131,6 +131,12 @@ export class PickerMenu {
     const row = document.createElement('div');
     row.className = `model-dropdown-item${index === this.activeIndex ? ' active' : ''}`;
 
+    if (item.tooltip) {
+      // Use floating tooltip (data-tooltip-float) because the dropdown has overflow:auto
+      // which would clip the CSS ::after pseudo-element
+      row.dataset.tooltipFloat = item.tooltip;
+    }
+
     const label = document.createElement('span');
     label.className = 'picker-item-label';
     // `labelHtml` is used for model rows (name + dim provider tag) and file rows (icon + name)

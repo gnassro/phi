@@ -291,6 +291,7 @@ body {
   color: var(--vscode-list-activeSelectionForeground);
 }
 
+.model-dropdown-item-label,
 .model-dropdown-item-provider {
   font-size: 10px;
   opacity: 0.6;
@@ -1461,6 +1462,7 @@ body.hide-thinking .thinking-block { display: none; }
 
 /* Context visualizer popup */
 .context-viz {
+  --ctx-free-color: color-mix(in srgb, var(--vscode-descriptionForeground) 30%, transparent);
   position: absolute;
   bottom: calc(100% + 4px);
   right: 0;
@@ -1505,18 +1507,31 @@ body.hide-thinking .thinking-block { display: none; }
   height: 8px;
   border-radius: 4px;
   overflow: hidden;
-  background: var(--vscode-progressBar-background, rgba(127,127,127,0.15));
+  /* Muted empty track matching the "Available" legend dot (never --vscode-progressBar-background,
+     which is VS Code's bright filled accent color and looks identical to the Input segment) */
+  background: var(--ctx-free-color);
   margin-bottom: 8px;
 }
 
 .context-bar-segment {
   height: 100%;
+  flex: 0 1 auto;
   transition: width 0.3s ease;
 }
 
-.context-bar-segment.cache { background: var(--vscode-terminal-ansiCyan, #5ac8fa); }
-.context-bar-segment.input { background: var(--vscode-focusBorder); }
-.context-bar-segment.free { background: transparent; }
+.context-bar-segment.cache {
+  background: var(--vscode-terminal-ansiCyan, var(--vscode-textLink-foreground));
+  min-width: 3px;
+}
+.context-bar-segment.input {
+  background: var(--vscode-focusBorder);
+  min-width: 3px;
+}
+.context-bar-segment.free {
+  background: transparent;
+  flex: 1 1 0;
+  min-width: 0;
+}
 
 .context-legend {
   display: flex;
@@ -1545,9 +1560,9 @@ body.hide-thinking .thinking-block { display: none; }
   flex-shrink: 0;
 }
 
-.context-legend-dot.cache { background: var(--vscode-terminal-ansiCyan, #5ac8fa); }
+.context-legend-dot.cache { background: var(--vscode-terminal-ansiCyan, var(--vscode-textLink-foreground)); }
 .context-legend-dot.input { background: var(--vscode-focusBorder); }
-.context-legend-dot.free { background: var(--vscode-descriptionForeground); opacity: 0.3; }
+.context-legend-dot.free { background: var(--ctx-free-color); }
 
 .context-legend-value { font-variant-numeric: tabular-nums; }
 

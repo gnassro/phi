@@ -16,6 +16,8 @@ import { icons } from '../public/icons.js';
 
 let extensionCtx: vscode.ExtensionContext | null = null;
 let currentView: vscode.WebviewView | null = null;
+let webviewReady = false;
+const pendingMessages: Array<Record<string, unknown>> = [];
 
 // Listeners registered for when the view sends a message to the extension host
 type MessageHandler = (message: Record<string, unknown>) => void;
@@ -38,6 +40,7 @@ class PhiChatViewProvider implements vscode.WebviewViewProvider {
     _token: vscode.CancellationToken
   ): void {
     currentView = webviewView;
+    webviewReady = false;
 
     webviewView.webview.options = {
       enableScripts: true,
@@ -74,6 +77,8 @@ class PhiChatViewProvider implements vscode.WebviewViewProvider {
     // Clean up reference when view is disposed
     webviewView.onDidDispose(() => {
       currentView = null;
+      webviewReady = false;
+      pendingMessages.length = 0;
       void vscode.commands.executeCommand('setContext', 'phi.chatFocused', false);
     });
   }
@@ -110,6 +115,33 @@ export function openPanel(): void {
  */
 export function getView(): vscode.WebviewView | null {
   return currentView;
+}
+
+/**
+ * Mark the webview as ready after its initial sync handshake and flush any
+ * messages queued by commands invoked before the view finished loading.
+ */
+export function markReady(): void {
+  webviewReady = true;
+  if (!currentView || pendingMessages.length === 0) return;
+
+  const queued = pendingMessages.splice(0, pendingMessages.length);
+  for (const message of queued) {
+    void currentView.webview.postMessage(message);
+  }
+}
+
+/**
+ * Send a message immediately if the webview has completed its initial sync,
+ * or queue it so it is delivered right after the first `sync` arrives
+ * (preventing the initial `chatInput.clear()` from wiping newly added context).
+ */
+export async function sendWhenReady(message: Record<string, unknown>): Promise<boolean> {
+  if (currentView && webviewReady) {
+    return currentView.webview.postMessage(message);
+  }
+  pendingMessages.push(message);
+  return false;
 }
 
 /**

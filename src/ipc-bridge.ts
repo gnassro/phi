@@ -134,6 +134,7 @@ async function handleWebviewMessage(message: WebviewMessage): Promise<void> {
     case 'request_sync':
       sendSync();
       pushEditorContext();
+      PanelManager.markReady();
       break;
 
     // ── Focus ──

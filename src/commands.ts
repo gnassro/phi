@@ -205,10 +205,22 @@ async function runOAuthLogin(provider: AgentManager.LoginProviderInfo): Promise<
           onProgress: (message) => {
             progress.report({ message });
           },
-          onManualCodeInput: async () => {
+          onInfo: (info) => {
+            if (!info.message) return;
+            const links = (info.links ?? []).filter((link) => !!link.url);
+            const actionLabels = links.map((link) => link.label || link.url);
+            void vscode.window.showInformationMessage(info.message, ...actionLabels).then((picked) => {
+              if (!picked) return;
+              const match = links.find((link) => (link.label || link.url) === picked);
+              if (match) {
+                void vscode.env.openExternal(vscode.Uri.parse(match.url));
+              }
+            });
+          },
+          onManualCodeInput: async (prompt) => {
             const code = await vscode.window.showInputBox({
-              prompt: 'Paste the authorization code from your browser',
-              placeHolder: 'Authorization code',
+              prompt: prompt.message || 'Paste the authorization code from your browser',
+              placeHolder: prompt.placeholder ?? 'Authorization code',
               ignoreFocusOut: true,
             }, manualCodeCts.token);
             return code ?? '';
@@ -221,8 +233,11 @@ async function runOAuthLogin(provider: AgentManager.LoginProviderInfo): Promise<
         const selectedModelSuffix = authResult.switchedModel && authResult.selectedModel
           ? ` Switched to ${authResult.selectedModel.provider}/${authResult.selectedModel.id}.`
           : '';
+        const signedInText = provider.signedInLabel
+          ? `✓ ${provider.signedInLabel.replace(/\.+$/, '')}.`
+          : `✓ Logged in to ${provider.name} successfully.`;
         vscode.window.showInformationMessage(
-          `✓ Logged in to ${provider.name} successfully.${getEnvSetupSuffix(envResult)}${selectedModelSuffix}`
+          `${signedInText}${getEnvSetupSuffix(envResult)}${selectedModelSuffix}`
         );
       } catch (err) {
         manualCodeCts.cancel();
@@ -354,6 +369,17 @@ async function confirmProviderCredentialAction(
   return confirmed === actionLabel;
 }
 
+function isSelectionContextBlock(value: unknown): value is EditorContext.SelectionContextBlock {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    candidate.type === 'selection' &&
+    typeof candidate.filePath === 'string' &&
+    typeof candidate.startLine === 'number' &&
+    typeof candidate.endLine === 'number'
+  );
+}
+
 /**
  * registerCommands
  *
@@ -373,14 +399,16 @@ export function registerCommands(ctx: vscode.ExtensionContext): void {
 
   // ── phi.addSelectionToChat ────────────────────────────────────────────────
   ctx.subscriptions.push(
-    vscode.commands.registerCommand('phi.addSelectionToChat', () => {
-      const contextBlock = EditorContext.buildSelectionContext();
+    vscode.commands.registerCommand('phi.addSelectionToChat', (fallbackContext?: unknown) => {
+      const contextBlock =
+        EditorContext.buildSelectionContext() ??
+        (isSelectionContextBlock(fallbackContext) ? fallbackContext : null);
       if (!contextBlock) {
         vscode.window.showInformationMessage('[Phi] Select some code first.');
         return;
       }
       PanelManager.openPanel();
-      PanelManager.send({ type: 'add_context', context: contextBlock });
+      void PanelManager.sendWhenReady({ type: 'add_context', context: contextBlock });
     })
   );
 
@@ -401,7 +429,7 @@ export function registerCommands(ctx: vscode.ExtensionContext): void {
         return;
       }
       PanelManager.openPanel();
-      PanelManager.send({ type: 'add_context', context: contextBlock });
+      void PanelManager.sendWhenReady({ type: 'add_context', context: contextBlock });
     })
   );
 
@@ -416,7 +444,7 @@ export function registerCommands(ctx: vscode.ExtensionContext): void {
         return;
       }
       PanelManager.openPanel();
-      PanelManager.send({ type: 'prefill_input', text: selectionPrompt });
+      void PanelManager.sendWhenReady({ type: 'prefill_input', text: selectionPrompt });
     })
   );
 

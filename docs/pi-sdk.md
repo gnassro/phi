@@ -5,9 +5,9 @@ The Pi SDK (`@earendil-works/pi-coding-agent`) is the core engine of Phi. It run
 Official full SDK docs:
 `node_modules/@earendil-works/pi-coding-agent/docs/sdk.md`
 
-> **Current SDK version: `1.8.0`** (migrated from `1.5.2`).
+> **Current SDK version: `1.10.0`** (migrated from `1.8.0`).
 > The 0.80.8 release removed `AuthStorage` and the synchronous `ModelRegistry` projection.
-> Phi was migrated to `ModelRuntime` + `FileCredentialStore` in `0.80.10` and upgraded through `1.8.0`. Phi's single-file bundle registers the SDK's built-in OAuth loaders so subscription flows are available after packaging.
+> Phi was migrated to `ModelRuntime` + `FileCredentialStore` in `0.80.10` and upgraded through `1.10.0`. Phi's single-file bundle registers the SDK's built-in OAuth loaders so subscription flows are available after packaging.
 
 ---
 
@@ -22,9 +22,9 @@ The SDK is the same package used by the Pi CLI tool. No separate installation.
 The three Pi packages are pinned to the same version and must be bumped together:
 
 ```json
-"@earendil-works/pi-agent-core": "1.8.0",
-"@earendil-works/pi-ai": "1.8.0",
-"@earendil-works/pi-coding-agent": "1.8.0"
+"@earendil-works/pi-agent-core": "1.10.0",
+"@earendil-works/pi-ai": "1.10.0",
+"@earendil-works/pi-coding-agent": "1.10.0"
 ```
 
 ---
@@ -257,12 +257,9 @@ Important details:
 - **Use `modelRuntime.getProviderAuthStatus(providerId)` for auth-source labels** (`environment`, `models_json_key`, `stored`, etc.).
 - **Check `credentialStore.getSync(providerId)?.type` before labeling a provider as logged in or having an API key.** Some providers share the same ID across OAuth and API-key flows (for example `anthropic`), so a plain `has(providerId)` check is not enough. See `AGENTS.md` rule #18.
 - **Call `await modelRuntime.refresh()` after direct credential/API-key mutations** so provider availability and custom `refreshModels()` hooks stay in sync. `ModelRuntime.login()` and `ModelRuntime.logout()` already refresh internally; Phi's command layer only reconciles the selected model afterward.
-- **After auth changes, reconcile the active model against `modelRuntime.getAvailableSnapshot()`.** If the current model disappeared, switch to another available model; if none remain, clear the current model so the UI can fall back to Login/Setup instead of showing a stale provider. See `AGENTS.md` rule #19.
+- **After auth changes, reconcile the active model against `modelRuntime.getAvailableSnapshot()`.** If the current model disappeared, switch to another available model; if none remain, reset `session.state.model` to the unauthenticated `unknown` sentinel (matching `pi-agent-core`'s `DEFAULT_MODEL`, never `undefined`) so the UI falls back to Login/Setup without breaking `1.9.1+`'s `AgentSession._promptModel()`. See `AGENTS.md` rules #19 and #42.
 - **Do not deep-import Pi internals from `dist/modes/interactive/*`.** Recreate the behavior from public SDK methods only.
-- **Handle both `auth_url` and `device_code` notifications.** Device-code providers
-  such as GitHub Copilot, Kimi Code, and xAI provide a `verificationUri` and
-  `userCode` through `AuthInteraction.notify()`. Phi forwards those to VS Code's
-  browser opener and displays the code while polling continues.
+- **Handle `auth_url`, `device_code`, `info` (with `links`), and `manual_code` prompts.** Device-code providers such as GitHub Copilot, Kimi Code, and xAI emit `device_code` events; Google AI Ultra emits `info` events with clickable terms links and a `manual_code` prompt whose `message`/`placeholder` ask remote-browser users for the full redirect URL. Forward all fields rather than hardcoding prompt copy.
 
 ---
 
@@ -419,11 +416,26 @@ Call this from `deactivate()` in `extension.ts` and await it.
 
 9. **Mirror Pi's `/login` discovery using public SDK methods only**. Use `modelRuntime.getProviders()`, `modelRuntime.getAvailableSnapshot()`, and `modelRuntime.getProviderAuthStatus()` instead of hardcoding provider lists or deep-importing Pi's interactive-mode internals. `AuthStorage` was removed in pi-coding-agent `0.80.8`; use `ModelRuntime` + `FileCredentialStore` instead.
 
-10. **After auth changes, reconcile the current model before refreshing the UI.** The selected model can become invalid after logout or API-key removal. Switch to another available model if possible; otherwise clear `session.state.model` so Phi shows Login/Setup instead of a stale model label.
+10. **After auth changes, reconcile the current model before refreshing the UI.** The selected model can become invalid after logout or API-key removal. Switch to another available model if possible; otherwise reset `session.state.model` to the unauthenticated `unknown` sentinel (never `undefined`) so Phi shows Login/Setup without breaking `AgentSession._promptModel()`.
 
 ---
 
 ## Migration notes
+
+### `1.8.0` → `1.10.0` (2026-12-12)
+
+**Pi 1.10.0 release upgrade.** Pi SDK was upgraded to `1.10.0` (covering releases `1.9.0`, `1.9.1`, and `1.10.0`) across `@earendil-works/pi-agent-core`, `@earendil-works/pi-ai`, and `@earendil-works/pi-coding-agent`.
+
+Key changes & Phi alignments:
+- **Zero-Auth Model Sentinel for `AgentSession._promptModel()` (1.9.1 / 1.10.0)**: Pi `1.9.1` added a `model` section to the system prompt, and `AgentSession._promptModel()` destructures `this.agent.state.model` whenever the system prompt is read or rebuilt (such as when MCP servers register tools). `pi-agent-core` itself never leaves `state.model` as `undefined` (using a `DEFAULT_MODEL` with `provider: "unknown"`). Updated `reconcileModelAfterAuthChange()` in `src/agent-manager.ts` to reset `session.state.model` to an `UNAUTHENTICATED_MODEL_SENTINEL` matching `DEFAULT_MODEL` instead of `undefined`, preventing `TypeError` crashes when logged out and keeping the thinking picker disabled.
+- **Google AI Ultra Plan OAuth & Auth Interaction Alignment (1.9.0)**: Pi `1.9.0` added the `google-ai-ultra` subscription provider (`google-interactions` API, PKCE + DPoP loopback OAuth, auto-registered via `ModelRuntime.create()` and `registerBunOAuthFlows()`). Updated `src/credential-store.ts`, `src/agent-manager.ts`, and `src/commands.ts` to:
+  - Forward `manual_code` `prompt.message` and `prompt.placeholder` (so remote-browser flows ask for the full redirect URL instead of a hardcoded auth code prompt).
+  - Route `AuthEvent` `type: "info"` notifications (including clickable `links`, such as Google's Unpaid Services terms notice) to non-blocking VS Code information notifications with external link actions.
+  - Prefer `provider.auth?.oauth?.signedInLabel` (e.g. `"Google AI Ultra plan connected"`) in post-login success toasts.
+- **Radius Memberships & API Key Discovery (1.9.1)**: Radius now defaults to `deepseek-v4.1-flash` (`balanced` retired). Added `'radius': 'Radius'` to `API_KEY_PROVIDER_DISPLAY_NAMES` in `src/agent-manager.ts` so `RADIUS_API_KEY` is configurable through `Phi: Login` and `Phi: Add API Key` alongside Radius OAuth.
+- **Ranked & Labelled Models (1.9.0)**: `Model` now supports optional `label?: string` (e.g. `preset`, `models-dir`, `hf cache`, `draft for <preset>`) and `rank?: number` (lower sorts first across providers). Updated `getAvailableModels()` in `src/agent-manager.ts` to pass `label` and `rank`, and updated `public/model-picker.js` and `public/style.css` to render dimmed label tags, match labels in search, sort lower-rank models first, and track `currentProvider` so identical model IDs across providers highlight accurately.
+- **GPT-6.3 Astra & `llama.cpp` Chat-Template Thinking Levels (1.10.0)**: Added `gpt-6.3-astra` on `openai`/`openai-codex` (disallowing `off` thinking) and exact chat-template effort tiers for `llama.cpp` (e.g. Qwen3.8 `low`/`medium`/`xhigh`). Phi's `ThinkingLevelPicker` dynamically renders `session.getAvailableThinkingLevels()` and works automatically.
+- **Pending Tool Namespaces, Codemode `api()`, & Upstream Fixes (1.9.0–1.10.0)**: Codemode scripts look up APIs with `api()` (`codemode.inlineBudget` now defaults to `0`) and no longer stall waiting on slow MCP servers thanks to `pi.registerPendingNamespace()` (the breaking change to `codemode`'s `reachesTools` is inert for Phi since Phi does not register late tools from `tool_call`). Also inherits fixes for `LLAMA_BASE_URL` startup refreshes, MCP stdio shutdown hangs/orphans, `before_agent_start` model-switch prompt updates, Copilot cache-miss attribution, symlinked `AGENTS.md` deduplication, and Qwen Token Plan thinking toggles.
 
 ### `1.5.2` → `1.8.0` (2026-12-09)
 
