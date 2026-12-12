@@ -298,7 +298,7 @@ Full reference: `docs/pi-sdk.md`
 
 10. **Initialize `EnvManager` before `AgentManager`.** Phi-local provider env vars must be applied to `process.env` before the Pi SDK runtime/model registry initializes.
 
-11. **After auth changes, reconcile the active model before refreshing the UI.** Logout/API-key removal can invalidate the current model. Switch to another available model if possible; otherwise clear `session.state.model` so the header falls back to Login/Setup instead of showing a stale provider.
+11. **After auth changes, reconcile the active model before refreshing the UI.** Logout/API-key removal can invalidate the current model. Switch to another available model if possible; otherwise reset `session.state.model` to the unauthenticated `unknown` sentinel (matching `pi-agent-core`'s `DEFAULT_MODEL`, never `undefined`) so the header falls back to Login/Setup without breaking `1.9.1+`'s `AgentSession._promptModel()`.
 
 ---
 
@@ -395,6 +395,8 @@ Full reference: `docs/pi-sdk.md`
 40. **Clickable editor selection actions use `CodeLens`, never `TextEditorDecorationType`.** VS Code's `createTextEditorDecorationType` (`after` pseudo-element) cannot receive click events — even with `cursor: pointer`, clicking it just moves the text caret and clears the selection. Use `vscode.languages.registerCodeLensProvider` anchored above `selection.start.line` (gated by `phi.showSelectionAction`) for a native single-click action across macOS, Windows, and Linux.
 
 41. **Queue command-driven webview messages with `PanelManager.sendWhenReady()`.** Commands that reveal the Phi view and immediately post composer updates (`add_context`, `prefill_input`) can run before the webview finishes booting on first open. Calling `PanelManager.send()` directly drops the message or lets the initial `sync`'s `chatInput.clear()` wipe it. `PanelManager.sendWhenReady()` queues messages until `IpcBridge` calls `PanelManager.markReady()` right after `sendSync()` on `request_sync`.
+
+42. **Never assign `undefined` to `session.state.model`.** Pi `1.9.1+` added `AgentSession._promptModel()`, which destructures `{ id, name, provider }` from `this.agent.state.model` whenever the system prompt is read or rebuilt (including asynchronous MCP tool registrations). Upstream `pi-agent-core` always initializes `state.model` to `DEFAULT_MODEL` (`provider: "unknown"`), never `undefined`. When zero authenticated models remain, assign `UNAUTHENTICATED_MODEL_SENTINEL` in `src/agent-manager.ts` instead of `undefined` so `resolveCurrentAvailableModel()` still returns `null` without risking a `TypeError`.
 
 ---
 

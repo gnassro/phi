@@ -26,7 +26,7 @@ import type {
   Api,
 } from '@earendil-works/pi-ai';
 import { registerBunOAuthFlows } from '@earendil-works/pi-ai/bun-oauth';
-import { FileCredentialStore, type StoredCredential, LegacyLoginAdapter } from './credential-store.js';
+import { FileCredentialStore, type StoredCredential, LegacyLoginAdapter, type LegacyLoginCallbacks } from './credential-store.js';
 import * as vscode from 'vscode';
 
 /** Pi's thinking-level union, derived from the session API to avoid a direct import. */
@@ -393,6 +393,8 @@ export function getAvailableModels() {
     id: m.id,
     provider: m.provider,
     contextWindow: m.contextWindow,
+    ...(m.label ? { label: m.label } : {}),
+    ...(typeof m.rank === 'number' ? { rank: m.rank } : {}),
   }));
 }
 
@@ -478,6 +480,7 @@ const API_KEY_PROVIDER_DISPLAY_NAMES: Record<string, string> = {
   'qwen-token-plan-cn': 'Qwen Token Plan Team CN',
   'qwen-token-plan-individual': 'Qwen Token Plan Individual',
   'qwen-token-plan-individual-cn': 'Qwen Token Plan Individual (China)',
+  radius: 'Radius',
   together: 'Together AI',
   typesafe: 'TypeSafe',
   'vercel-ai-gateway': 'Vercel AI Gateway',
@@ -517,6 +520,7 @@ export interface LoginProviderInfo {
   authType: ProviderCredentialType;
   storedCredentialType: ProviderCredentialType | null;
   authStatus: ProviderAuthStatusInfo;
+  signedInLabel?: string;
   setupHint?: string;
   setupOnly: boolean;
 }
@@ -547,6 +551,27 @@ export interface AuthModelReconciliationResult {
   switchedModel: boolean;
   clearedModel: boolean;
 }
+
+/**
+ * Safe placeholder matching pi-agent-core's DEFAULT_MODEL.
+ *
+ * Pi 1.9.1+ destructures `this.agent.state.model` inside `AgentSession._promptModel()`
+ * whenever the system prompt is read or rebuilt (e.g. when MCP tools finish registering).
+ * Never assign `undefined` to `session.state.model`; reset to this sentinel instead so
+ * `resolveCurrentAvailableModel()` still returns `null` without crashing `_promptModel()`.
+ */
+const UNAUTHENTICATED_MODEL_SENTINEL: Model<Api> = {
+  id: 'unknown',
+  name: 'unknown',
+  api: 'unknown',
+  provider: 'unknown',
+  baseUrl: '',
+  reasoning: false,
+  input: [],
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  contextWindow: 0,
+  maxTokens: 0,
+};
 
 /**
  * After auth changes, ensure the active model still points to an available model.
@@ -591,14 +616,15 @@ export async function reconcileModelAfterAuthChange(
     };
   }
 
-  if (currentModel) {
-    (session.state as any).model = undefined;
+  const hadRealModel = !!currentModel && currentModel.provider !== UNAUTHENTICATED_MODEL_SENTINEL.provider;
+  if (currentModel !== UNAUTHENTICATED_MODEL_SENTINEL) {
+    (session.state as any).model = UNAUTHENTICATED_MODEL_SENTINEL;
   }
 
   return {
     selectedModel: null,
     switchedModel: false,
-    clearedModel: !!currentModel,
+    clearedModel: hadRealModel,
   };
 }
 
@@ -681,6 +707,7 @@ export function getLoginProviders(
         authType: 'oauth',
         storedCredentialType: getStoredCredentialType(provider.id),
         authStatus: getProviderAuthStatus(provider.id),
+        signedInLabel: provider.auth?.oauth?.signedInLabel,
         setupHint: undefined,
         setupOnly: false,
       });
@@ -742,13 +769,7 @@ export function getStoredCredentialProviders(
  */
 export async function login(
   providerId: string,
-  callbacks: {
-    onAuth: (info: { url: string; instructions?: string }) => void;
-    onPrompt: (prompt: { message: string; placeholder?: string; allowEmpty?: boolean }) => Promise<string>;
-    onProgress?: (message: string) => void;
-    onManualCodeInput?: () => Promise<string>;
-    signal?: AbortSignal;
-  }
+  callbacks: LegacyLoginCallbacks
 ): Promise<void> {
   if (!modelRuntime) throw new Error('[Phi] AgentManager not initialized');
 

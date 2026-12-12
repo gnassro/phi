@@ -129,11 +129,11 @@ VscodeIPC.send({ type: "get_state" });
 ```
 
 #### `get_available_models`
-Request list of all available models.
+Request list of all available models (including optional `label` and `rank` metadata from Pi 1.9.0+).
 ```javascript
 VscodeIPC.send({ type: "get_available_models" });
 // Response: { type: "rpc_response", command: "get_available_models", success: true, data: {
-//   models: [{ id: "...", provider: "...", contextWindow: 200000 }, ...]
+//   models: [{ id: "...", provider: "...", contextWindow: 200000, label?: "preset", rank?: 0 }, ...]
 // }}
 ```
 

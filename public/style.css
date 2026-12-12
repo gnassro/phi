@@ -291,6 +291,7 @@ body {
   color: var(--vscode-list-activeSelectionForeground);
 }
 
+.model-dropdown-item-label,
 .model-dropdown-item-provider {
   font-size: 10px;
   opacity: 0.6;

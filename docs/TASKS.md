@@ -390,7 +390,11 @@ This file tracks all tasks for the Phi project.
 - [ ] Verify unified login flow: `Phi: Login` shows both subscription and API-key/provider setup modes
 - [ ] Verify API-key provider discovery includes custom/model-registry providers and excludes OAuth-only providers from the API-key shortcut
 - [ ] Verify shared provider IDs (Anthropic) appear in the correct Accounts section depending on stored credential type
-- [ ] Verify logout/remove-key from the active model provider automatically switches to another available model, or shows Login in the header when none remain
+- [ ] Verify logout/remove-key from the active model provider automatically switches to another available model, or shows Login in the header (with disabled thinking picker and no `_promptModel()` errors) when none remain
+- [ ] Verify Google AI Ultra plan OAuth login opens browser, shows Unpaid Services terms notice with clickable link, uses redirect-URL prompt in remote fallback, and shows `"Google AI Ultra plan connected"` on completion
+- [ ] Verify Radius appears under API-key providers in `Phi: Login` and `Phi: Add API Key` in addition to OAuth
+- [ ] Verify model picker renders dimmed `label` badges, matches labels in search, sorts lower-`rank` models first, and distinguishes identical model IDs across providers
+- [ ] Verify `gpt-6.3-astra` / `llama.cpp` template thinking levels display only supported tiers in the thinking picker
 - [ ] Verify Bedrock shows setup guidance instead of an API-key prompt
 - [ ] Verify Cloudflare save flow asks for `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_GATEWAY_ID` (for AI Gateway), offers global env if detected, or saves a Phi-local value otherwise
 - [ ] Verify Azure OpenAI setup asks for base URL or resource name after API key setup
@@ -420,6 +424,7 @@ This file tracks all tasks for the Phi project.
 - [x] Pi SDK updated to `1.4.0` (covers 1.1.0 → 1.4.0; added tool execution duration timing in tool cards, un-capped summaries, tool loadout persistence on resume, expanded provider listings)
 - [x] Pi SDK updated to `1.5.2` (covers 1.5.0 → 1.5.2; Anthropic message threads, idle cache warming, streaming optimizations, token write protection on shutdown, Qwen provider additions)
 - [x] Pi SDK updated to `1.8.0` (covers 1.6.0 → 1.8.0; stateless MCP `2026-07-28`, `pi.appendUsage()` + direct `session.getSessionStats()` delegation, `takeUnreportedDiagnostics()`, GPT-6.2 defaults, updated provider display names, unresolved stored `!command` key status)
+- [x] Pi SDK updated to `1.10.0` (covers 1.9.0 → 1.10.0; Google AI Ultra plan OAuth UX alignment, Radius API-key discovery, ranked & labelled model picker support, zero-auth `session.state.model` sentinel fix for `_promptModel()`, GPT-6.3 Astra & llama.cpp template thinking levels, pending tool namespaces, codemode `api()`)
 - [x] AgentManager migrated from direct `AgentSession` replacement APIs to `AgentSessionRuntime`
 - [ ] Install `.vsix` locally via `code --install-extension phi-agent-0.1.0.vsix`
 - [ ] Verify the installed extension works on a clean VS Code window
