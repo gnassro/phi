@@ -128,6 +128,7 @@ export class ModelPicker {
         meta: model.contextWindow ? `${(model.contextWindow / 1000).toFixed(0)}k` : '',
         active: model.id === this.currentModelId,
         onSelect: () => this._select(model),
+        tooltip: model.id,
       });
     }
 
