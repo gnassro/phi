@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.14.1] - 2026-12-12
+
+### Fixed
+- use muted track color for Available context bar segment
+- replace unclickable selection badge with clickable Phi CodeLens action
+
+### Changed
+- upgrade Pi SDK to 1.10.0 and align OAuth UX and model picker
+- show full model name in tooltip on dropdown hover
+
+
 ## [0.14.0] - 2026-12-09
 
 ### Added
